@@ -3549,30 +3549,22 @@ function usePrivate() {
   return [d, failed]
 }
 
-// The router's fans (lib/fans.js: an Arduino on the Razer's USB), the owner's only: read and set through
-// /api/private/settings/fans, which always asks for the login, so a guest's page never learns they exist (a 401 / 403 /
-// 404 / login redirect hides the row). Each fan: a slider (sent once it rests for FAN_SEND_AFTER ms, so a drag is a few
-// requests, not one per step) and a fan icon that spins with the speed. 🔗 links them: one slider moves both (kept in
-// this browser). While the owner is setting a speed, polls don't move that slider; only
-// the latest answer counts.
+// The Router fan (lib/fans.js: an Arduino on the Razer's USB), the owner's only: read and set through
+// /api/private/settings/fans, which always asks for the login, so a guest's page never learns it exists (a 401 / 403 /
+// 404 / login redirect hides the row). A slider (sent once it rests for FAN_SEND_AFTER ms, so a drag is a few requests,
+// not one per step) and a fan icon that spins with the speed. While the owner is setting a speed, polls don't move the
+// slider; only the latest answer counts.
 const FAN_POLL = 4000
 const FAN_SEND_AFTER = 300
-const FAN_LINK_KEY = 'home-fans-linked'
 const FANS_URL = '/api/private/settings/fans'
-function RouterFans({ className = '' }) {
+function RouterFan({ className = '' }) {
   const { reduced } = useContext(Prefs)
-  const [st, setSt] = useState(undefined) // undefined: loading, null: hidden, else { reachable, ok, fans }
-  const [draft, setDraft] = useState({}) // fan id -> the speed being set, shown until the service answers
+  const [st, setSt] = useState(undefined) // undefined: loading, null: hidden, else { reachable, ok, speed }
+  const [draft, setDraft] = useState(null) // the speed being set, shown until the service answers
   const [failed, setFailed] = useState(false) // the last set didn't go through
-  const [linked, setLinked] = useState(false)
   const seq = useRef(0)
-  const pending = useRef(null) // { fan, speed, t }: a slider's send waiting for the drag to rest
+  const pending = useRef(null) // the slider's send waiting for the drag to rest
 
-  useEffect(() => {
-    try {
-      setLinked(localStorage.getItem(FAN_LINK_KEY) === '1')
-    } catch {}
-  }, [])
   useEffect(() => {
     let alive = true
     let t
@@ -3583,7 +3575,7 @@ function RouterFans({ className = '' }) {
           if (!alive) return
           if (r.type === 'opaqueredirect' || [401, 403, 404].includes(r.status)) return setSt(null) // not ours: stop asking
           if (r.ok) setSt(await r.json())
-        } catch {} // (the last speeds stay on screen meanwhile)
+        } catch {} // (the last speed stays on screen meanwhile)
       }
       if (alive) t = setTimeout(get, FAN_POLL)
     }
@@ -3594,10 +3586,10 @@ function RouterFans({ className = '' }) {
     }
   }, [])
   useEffect(() => {
-    return () => clearTimeout(pending.current?.t)
+    return () => clearTimeout(pending.current)
   }, [])
 
-  async function send(fan, speed) {
+  async function send(speed) {
     const my = ++seq.current
     let ok = false
     try {
@@ -3606,7 +3598,7 @@ function RouterFans({ className = '' }) {
         cache: 'no-store',
         redirect: 'manual',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fan, speed }),
+        body: JSON.stringify({ speed }),
       })
       if (my !== seq.current) return
       if (r.ok) {
@@ -3616,31 +3608,16 @@ function RouterFans({ className = '' }) {
     } catch {}
     if (my !== seq.current) return
     setFailed(!ok)
-    setDraft({})
+    setDraft(null)
   }
-  // a slider moved: sent once it rests for FAN_SEND_AFTER. A wait for the other fan goes out first
-  function change(id, speed) {
-    const fan = linked ? 'both' : id
-    const ids = linked ? st.fans.map((f) => f.id) : [id]
-    setDraft((d) => ({ ...d, ...Object.fromEntries(ids.map((i) => [i, speed])) }))
-    const p = pending.current
-    if (p) {
-      clearTimeout(p.t)
+  // the slider moved: sent once it rests for FAN_SEND_AFTER
+  function change(speed) {
+    setDraft(speed)
+    clearTimeout(pending.current)
+    pending.current = setTimeout(() => {
       pending.current = null
-      if (p.fan !== fan) send(p.fan, p.speed)
-    }
-    const t = setTimeout(() => {
-      pending.current = null
-      send(fan, speed)
+      send(speed)
     }, FAN_SEND_AFTER)
-    pending.current = { fan, speed, t }
-  }
-  function toggleLink() {
-    const on = !linked
-    setLinked(on)
-    try {
-      localStorage.setItem(FAN_LINK_KEY, on ? '1' : '0')
-    } catch {}
   }
 
   if (!st) return null
@@ -3652,68 +3629,38 @@ function RouterFans({ className = '' }) {
   ) : failed ? (
     <span className="text-red-400" role="status">couldn&apos;t set the speed</span>
   ) : null
-  const fans = st.fans ?? []
+  const v = draft ?? st.speed ?? 0
+  const spin = live && v > 0 && !reduced
 
   return (
-    <section aria-label="Router fans" className={`flex flex-col gap-3 ${className}`}>
-      <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 text-[10px] font-mono text-lofi-muted">
-        <p className="flex flex-wrap items-center gap-2 min-w-0">
-          <i className="fa-solid fa-network-wired text-lofi-text/80" aria-hidden="true" />
-          <span className="text-lofi-text/80 uppercase tracking-widest">Router fans</span>
+    <section aria-label="Router fan" className={`flex flex-col gap-2 ${className}`}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-2 min-w-0 text-[10px] font-mono text-lofi-muted">
+          <i
+            className={`fa-solid fa-fan text-xs text-lofi-primary ${spin ? 'fa-spin' : ''}`}
+            style={spin ? { '--fa-animation-duration': `${(0.4 + ((100 - v) / 100) * 2.4).toFixed(2)}s` } : undefined}
+            aria-hidden="true"
+          />
+          <span className="text-lofi-text/80 uppercase tracking-widest">Router fan</span>
           {status}
         </p>
-        {live && fans.length > 1 && (
-          <button
-            type="button"
-            onClick={toggleLink}
-            aria-pressed={linked}
-            aria-label={linked ? 'Fans linked: one slider moves both. Unlink' : 'Link the fans: one slider moves both'}
-            title={linked ? 'Linked: one slider moves both' : 'Link: one slider moves both'}
-            className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-mono px-3 py-1.5 rounded-full border transition-colors ${
-              linked ? 'text-lofi-primary bg-lofi-primary/10 hover:bg-lofi-primary/20 border-lofi-primary/20' : 'text-lofi-muted hover:text-lofi-text bg-lofi-text/5 hover:bg-lofi-text/10 border-lofi-text/10'
-            }`}
-          >
-            <i className={`fa-solid ${linked ? 'fa-link' : 'fa-link-slash'}`} aria-hidden="true" />
-            {linked ? 'Linked' : 'Link'}
-          </button>
-        )}
+        <span className="text-sm text-white font-medium tabular-nums" aria-hidden="true">
+          {st.speed == null && draft == null ? '--' : `${v}%`}
+        </span>
       </div>
-      <div className={`grid grid-cols-1 @lg:grid-cols-2 gap-x-6 gap-y-3 transition-opacity ${live ? '' : 'opacity-40'}`}>
-        {fans.map((f) => {
-          const v = draft[f.id] ?? f.speed ?? 0
-          const spin = live && v > 0 && !reduced
-          return (
-            <div key={f.id} className="min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 min-w-0 text-xs font-mono text-lofi-text/90">
-                  <i
-                    className={`fa-solid fa-fan text-lofi-primary ${spin ? 'fa-spin' : ''}`}
-                    style={spin ? { '--fa-animation-duration': `${(0.4 + ((100 - v) / 100) * 2.4).toFixed(2)}s` } : undefined}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{f.name}</span>
-                </span>
-                <span className="text-sm text-white font-medium tabular-nums" aria-hidden="true">
-                  {f.speed == null && draft[f.id] == null ? '--' : `${v}%`}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={v}
-                disabled={!live}
-                onChange={(e) => change(f.id, Number(e.target.value))}
-                aria-label={`${f.name} speed`}
-                aria-valuetext={`${v}%`}
-                className="radio-volume w-full mt-2"
-                style={{ '--v': `${v}%` }}
-              />
-            </div>
-          )
-        })}
-      </div>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={v}
+        disabled={!live}
+        onChange={(e) => change(Number(e.target.value))}
+        aria-label="Router fan speed"
+        aria-valuetext={`${v}%`}
+        className={`radio-volume w-full transition-opacity ${live ? '' : 'opacity-40'}`}
+        style={{ '--v': `${v}%` }}
+      />
     </section>
   )
 }
@@ -3753,8 +3700,8 @@ function Server({ d, failed, owner }) {
   const tiles = all.map((h, i) => <HostStats key={`${i}:${h.name}`} name={h.name} st={h.st} offline={h.offline} unit={unit} />)
   // the gaming PC (PC_URL, lib/pc.js) under the machines; nothing while its relay doesn't answer
   const pc = d.pc?.reachable && <GamingPc pc={d.pc} unit={unit} owner={owner} />
-  // the router's fans: the owner's only (it hides itself while FAN_URL is off or the login says no)
-  if (all.length === 1) return <section aria-label="Server" className="z-10 border-t border-white/5 pt-4 flex flex-col gap-3">{tiles}{pc}{owner && <RouterFans />}</section>
+  // the Router fan: the owner's only (it hides itself while FAN_URL is off or the login says no)
+  if (all.length === 1) return <section aria-label="Server" className="z-10 border-t border-white/5 pt-4 flex flex-col gap-3">{tiles}{pc}{owner && <RouterFan />}</section>
   // 2+ machines: a compact table while the Hub is narrow (the 2xl side column), so Weather still fits below it on a
   // 1080p screen; the tiles once it is wide
   return (
@@ -3762,7 +3709,7 @@ function Server({ d, failed, owner }) {
       <HostTable hosts={all} unit={unit} />
       <div className="hidden @lg:flex flex-col gap-3">{tiles}</div>
       {pc && <div className="mt-3">{pc}</div>}
-      {owner && <RouterFans className="mt-3" />}
+      {owner && <RouterFan className="mt-3" />}
     </section>
   )
 }
