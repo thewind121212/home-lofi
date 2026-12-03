@@ -77,6 +77,21 @@ services:
       COOLIFY_API_TOKEN: ${COOLIFY_API_TOKEN:-}
       MYSPEED_URL: ${MYSPEED_URL:-}
       MYSPEED_PASS: ${MYSPEED_PASS:-}
+      CVEWATCH_URL: ${CVEWATCH_URL:-}
+      REDIS_URL: ${REDIS_URL:-}
+      DELUGE_URL: ${DELUGE_URL:-}
+      DELUGE_PASS: ${DELUGE_PASS:-}
+      WG_URL: ${WG_URL:-}
+      WG_METRICS_PASS: ${WG_METRICS_PASS:-}
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+      BESZEL_URL: ${BESZEL_URL:-}
+      BESZEL_USER: ${BESZEL_USER:-}
+      BESZEL_PASS: ${BESZEL_PASS:-}
+      MEMOS_URL: ${MEMOS_URL:-}
+      MEMOS_TOKEN: ${MEMOS_TOKEN:-}
+      NOCODB_URL: ${NOCODB_URL:-}
+      NOCODB_TOKEN: ${NOCODB_TOKEN:-}
     volumes:
       - type: bind
         source: ./private-services.json
