@@ -262,6 +262,14 @@ Add `"widget": "<id>"` to a service in `private-services.json`, then set that wi
 | `n8n` | `N8N_URL` `N8N_API_KEY` | active / total workflows, runs and failed runs in 24 h |
 | `coolify` | `COOLIFY_API_URL` `COOLIFY_API_TOKEN` | running / total applications, services, databases |
 | `myspeed` | `MYSPEED_URL` `MYSPEED_PASS` | ping, download, upload of the last test |
+| `cvewatch` | `CVEWATCH_URL` | containers to patch now / soon / ok, time of the last scan |
+| `redis` | `REDIS_URL` (`redis://[:password@]host:port`) | keys, memory, clients, ops/s |
+| `deluge` | `DELUGE_URL` `DELUGE_PASS` (Web UI password) | torrents, active, download / upload speed |
+| `wireguard` | `WG_URL` `WG_METRICS_PASS` (wg-easy: Admin > General, JSON metrics on) | online peers, enabled / total, traffic |
+| `homeassistant` | `HA_URL` `HA_TOKEN` (long-lived access token) | entities, lights on, switches on, unavailable |
+| `beszel` | `BESZEL_URL` `BESZEL_USER` `BESZEL_PASS` | systems up / total, down, paused |
+| `memos` | `MEMOS_URL` `MEMOS_TOKEN` | the instance's counts (memos, users, ...) |
+| `nocodb` | `NOCODB_URL` `NOCODB_TOKEN` | bases, tables |
 
 Give each widget the least privileged account or token you can, e.g. a read-only user where the service supports it.
 
