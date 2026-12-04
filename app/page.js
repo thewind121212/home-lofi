@@ -3873,8 +3873,9 @@ function HostStats({ name, st, offline, unit, skel = false, i }) {
 
 // The gaming PC: its Moni telemetry (github.com/thewind121212/moni) through moni-relay on this host (lib/pc.js). On:
 // up / fan line, then CPU, RAM, GPU, Power tiles (CPU / GPU temperature in the tile's label, like "RAM 60%"), and Turn
-// off for the owner (a second click within a few seconds confirms; Windows shuts down at once). Off: red "offline ·
-// last seen", dimmed tiles, and Wake (Wake-on-LAN) for the owner; anyone else gets "Sign in to wake". Both go through
+// off for the owner (a second click within a few seconds confirms; Windows shuts down at once). Off: just the line, red
+// "offline · last seen" (no tiles: old numbers would only push the card down), and Wake (Wake-on-LAN) for the owner;
+// anyone else gets "Sign in to wake". Both go through
 // /api/private/settings, which always asks for the login, even on the LAN where these numbers are open.
 function GamingPc({ pc, unit, owner }) {
   const [wake, setWake] = useState('idle') // idle | sending | sent | failed | login
@@ -3984,7 +3985,8 @@ function GamingPc({ pc, unit, owner }) {
         </p>
         {action}
       </div>
-      <div className={`grid grid-cols-4 gap-2 @lg:gap-3 transition-opacity ${pc.online ? '' : 'opacity-40'}`}>
+      {pc.online && (
+      <div className="grid grid-cols-4 gap-2 @lg:gap-3">
         <Stat fit icon="fa-microchip text-lofi-primary" label={`CPU ${t(st.ct)}`} value={pctText(st.cpu)} pct={st.cpu ?? 0} />
         <Stat fit icon="fa-memory text-blue-400" label="RAM" value={pctText(st.ram)} title={st.ramgb == null ? undefined : `of ${Math.round(st.ramgb)} GB`} pct={st.ram ?? 0} />
         <Stat fit icon="fa-display text-emerald-400" label={`GPU ${t(st.gt)}`} value={pctText(st.gpu)} title={st.vram == null ? undefined : `VRAM ${st.vram.toFixed(1)} / ${Math.round(st.vramgb ?? 0)} GB`} pct={st.gpu ?? 0} />
@@ -3996,6 +3998,7 @@ function GamingPc({ pc, unit, owner }) {
           title={pc.parts ? 'CPU + GPU packages, measured by the chips. The whole PC at the wall uses more.' : 'Whole PC, from its power supply'}
         />
       </div>
+      )}
     </section>
   )
 }
