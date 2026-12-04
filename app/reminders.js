@@ -4,12 +4,9 @@
 // lib/reminders.js; the route is app/api/private/settings/reminders (owner-only: guests get 404 / 403 and see nothing).
 // - An icon next to the header's bell (how many are open); a tap opens the list in a sheet: the open ones, an add field, hold
 //   to mark one done, and a quiet two-tap delete for a mistaken entry (not "done": it never was).
-// - The pop-up: from 06:00 (the server's clock in the owner's zone: its answer says `due`; the page never decides by
-//   the device's clock) while anything is open, a panel floats over the dashboard (bottom left; on a phone beside the
-//   dock). It has no close button: it goes when the last one is held done. It can be tucked into a pill, never dismissed:
-//   tucked, it stays a pill (across reloads, on this device) for the rest of the day, unless a new reminder comes
-//   (lib/reminders.js tuckHolds). The next morning it opens again. The pill glows now and then (NUDGE_EVERY).
-//   Before 06:00 anything still open shows as the pill (a tap opens the panel on this tab; it doesn't open by itself).
+// - The pop-up: while anything is open (or ringing), a pill floats over the dashboard (bottom left; on a phone beside
+//   the dock). It always starts as the pill and never opens by itself: a tap opens the panel on this tab, its ⌄ tucks it
+//   back. The pill glows now and then (NUDGE_EVERY).
 // - Done is a hold (Habits' ring, app/habits.js HoldRing: keyboard Space / Enter held, a buzz, reduced motion kept),
 //   then the row folds away; Undo right after (UNDO_MS).
 // - Links: pins on a reminder (app/pins.js): their chips under its text, and the link button on its row opens the picker.
@@ -21,7 +18,7 @@ import { whenLabel, ringAt } from '../lib/timed'
 import { HoldRing, UndoLeft, UndoLine } from './habits'
 import { LinkButton, PinChips } from './pins'
 import { localNow } from '../lib/habits'
-import { MAX_TEXT, TUCK_KEY, UNDO_MS, carried, tuckHolds } from '../lib/reminders'
+import { MAX_TEXT, UNDO_MS, carried } from '../lib/reminders'
 import { closeDialog, motionOff, useStillPage } from './settings'
 import { DoneSection, DueRow, Group, TimedAdd, TimedRow } from './timed'
 
@@ -36,7 +33,7 @@ const still = () => motionOff() || matchMedia?.('(prefers-reduced-motion: reduce
 // ---- state: the server's, with the device only drawing it ----
 
 // owner: settings sync answered as the owner (the page's `owner`); clientId(): this tab's live-stream id; due: the timed
-// reminders ringing now (app/timed.js useTimed().due): they open the pop-up at any hour, and count in its tuck.
+// reminders ringing now (app/timed.js useTimed().due): they show the pill at any hour.
 // always: the timed ones are on (useTimed().on): with nothing open the pop-up is still there, a quiet "Remind me" pill
 // (a tap opens it on the add box), so adding never needs ⌘K.
 // -> { on, pending, data, due, note, undoing, panel ('none' | 'pill' | 'open'), live, pull, add, done, undo, reopen,
@@ -47,8 +44,7 @@ export function useReminders(owner, clientId, due = [], always = false) {
   const [tried, setTried] = useState(false) // a load was tried (so a failed one ends the skeleton)
   const [note, setNote] = useState(null)
   const [undoing, setUndoing] = useState(null) // { item, until }: the Undo bar
-  const [tuck, setTuck] = useState(null) // { day, ids }: tucked that day with those open (kept on this device)
-  const [peek, setPeek] = useState(false) // before 06:00: the pill opened by hand on this tab
+  const [peek, setPeek] = useState(false) // the pill opened by hand on this tab (every load starts tucked)
   const skew = useRef(0) // the server's clock minus this device's
   const api = useRef({})
   const seq = useRef({ sent: 0, shown: 0, at: 0 }) // an older answer landing later is out of date
@@ -157,27 +153,6 @@ export function useReminders(owner, clientId, due = [], always = false) {
     const t = setTimeout(() => setUndoing(null), Math.max(0, undoing.until - Date.now()))
     return () => clearTimeout(t)
   }, [undoing])
-  // the tuck as this device keeps it (and as another tab of it changes it)
-  useEffect(() => {
-    const read = () => {
-      try {
-        setTuck(JSON.parse(localStorage.getItem(TUCK_KEY)))
-      } catch {
-        setTuck(null)
-      }
-    }
-    read()
-    const onStore = (e) => (e.key === TUCK_KEY || e.key === null) && read()
-    addEventListener('storage', onStore)
-    return () => removeEventListener('storage', onStore)
-  }, [])
-  const keepTuck = (t) => {
-    setTuck(t)
-    try {
-      if (t) localStorage.setItem(TUCK_KEY, JSON.stringify(t))
-      else localStorage.removeItem(TUCK_KEY)
-    } catch {}
-  }
 
   // what this tab shows until the server answers (the answer replaces it)
   const patch = (fn) => setData((d) => d && { ...d, items: fn(d.items) })
@@ -195,18 +170,10 @@ export function useReminders(owner, clientId, due = [], always = false) {
   }
   const items = data?.items ?? []
   const on = Boolean(owner && data && !off)
-  // the pop-up: something is open (or the last one was just done: its Undo, briefly). Once the server says it's due
-  // (06:00) it opens by itself; all done, it shows open (the "all clear" with its Undo) even when tucked. Before
-  // 06:00 it's the pill, open only when tapped here
-  // (the timed ones ringing count in the tuck by their ring: a new one, or a snooze ending, opens it again)
-  const tucked = Boolean(data) && tuckHolds(tuck, [...items, ...due.map((d) => ({ id: d.key }))], data.today)
-  // nothing to show: gone, or (always) the quiet pill, open while tapped open here
-  const rest = always ? (peek ? 'open' : 'pill') : 'none'
-  const panel = !on
-    ? 'none'
-    : due.length
-      ? tucked ? 'pill' : 'open'
-      : !items.length && !undoing ? rest : !data.due ? (peek ? 'open' : items.length ? 'pill' : rest) : tucked && items.length ? 'pill' : 'open'
+  // the pop-up: something open or ringing, the last one just done in the open panel (its Undo, briefly), or (always) the
+  // quiet pill. The pill unless tapped open here
+  const shown = items.length > 0 || due.length > 0 || Boolean(undoing && peek) || always
+  const panel = !on || !shown ? 'none' : peek ? 'open' : 'pill'
 
   return {
     on,
@@ -254,9 +221,8 @@ export function useReminders(owner, clientId, due = [], always = false) {
       patch((list) => list.filter((i) => i.id !== item.id))
       write(item.id, null, 'DELETE', { id: item.id }).catch(fail)
     },
-    // (before 06:00 a tuck isn't kept: the morning still opens it; nor with nothing open: that's the quiet pill closing)
-    tuck: () => data && ((data.due && items.length) || due.length ? keepTuck({ day: data.today, ids: [...items.map((i) => i.id), ...due.map((d) => d.key)] }) : setPeek(false)),
-    untuck: () => (setPeek(true), keepTuck(null)),
+    tuck: () => setPeek(false),
+    untuck: () => setPeek(true),
   }
 }
 

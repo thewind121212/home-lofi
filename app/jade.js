@@ -15,11 +15,10 @@
 //   voice stops at once, and the new turn starts. Closing the sheet does the same.
 // - iOS: the AudioContext is made and resumed inside the press itself (iOS lets sound start only in a gesture); the mic
 //   is opened per press and closed on release, so the page's music (and the home station's silence loop that keeps a
-//   locked iPhone playing, app/player.js) is left alone between turns. The radio pauses while Jade talks (onTalk) and
-//   comes back after.
+//   locked iPhone playing, app/player.js) is left alone between turns.
 // - Or type (handover 4.4): the box under the button sends a typed turn (JSON to the same route), Linh's bubble at once,
 //   Jade's answer as for speech. 🔊 beside it: she also says it aloud (remembered), or answers in text only (faster,
-//   silent, the radio left playing). Typing on a phone, the sheet takes the part of the screen the keyboard leaves.
+//   silent). Typing on a phone, the sheet takes the part of the screen the keyboard leaves.
 import './jade.css'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AudioLines, Mic, SendHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
@@ -76,7 +75,7 @@ const bubbles = (turns) =>
 let ids = 0
 const nextId = () => ++ids
 
-export function JadeSheet({ dlg, onTalk }) {
+export function JadeSheet({ dlg }) {
   const [open, setOpen] = useState(false)
   const [state, setState] = useState('idle') // idle | listening | thinking | speaking | offline
   const [note, setNote] = useState(null) // a hint over the bar: an error, a too-short press (Vietnamese)
@@ -98,8 +97,6 @@ export function JadeSheet({ dlg, onTalk }) {
   const bar = useRef(null)
   const list = useRef(null)
   const box = useRef(null) // the text box
-  const talk = useRef(onTalk)
-  talk.current = onTalk
   const stateRef = useRef(state)
   stateRef.current = state
 
@@ -250,7 +247,6 @@ export function JadeSheet({ dlg, onTalk }) {
       r.recording = false
       setState('idle')
       setNote(e?.name === 'NotAllowedError' || e?.name === 'SecurityError' ? MSG.denied : MSG.nomic)
-      talk.current?.(false)
       return
     }
     if (r.press !== press || !r.recording) return stream.getTracks().forEach((t) => t.stop()) // released already
@@ -276,7 +272,6 @@ export function JadeSheet({ dlg, onTalk }) {
     r.node = node
     r.src.connect(node)
     node.connect(ctx.destination) // (it writes nothing: silence; connected so the browser runs it)
-    talk.current?.(true) // the mic is on: the radio pauses (only now: a mic that fails leaves it playing)
   }
 
   // ---- Jade's voice ----
@@ -306,7 +301,7 @@ export function JadeSheet({ dlg, onTalk }) {
     r.sources.add(s)
     s.onended = () => r.sources.delete(s)
   }
-  // the turn's over: back to ready once her voice has played out (the radio too)
+  // the turn's over: back to ready once her voice has played out
   function settle(st = 'idle') {
     setTool(null)
     const left = r.ctx && r.next ? Math.max(0, r.next - r.ctx.currentTime) : 0
@@ -314,7 +309,6 @@ export function JadeSheet({ dlg, onTalk }) {
     r.doneT = setTimeout(() => {
       if (r.ac || r.recording) return // (a new turn started meanwhile)
       setState(st)
-      talk.current?.(false)
       sleep()
     }, left * 1000 + 50)
   }
@@ -329,7 +323,6 @@ export function JadeSheet({ dlg, onTalk }) {
     stopMic()
     stopVoice()
     if (stateRef.current !== 'idle' && stateRef.current !== 'offline') setState('idle')
-    talk.current?.(false)
     sleep()
   }
 
@@ -359,7 +352,6 @@ export function JadeSheet({ dlg, onTalk }) {
     if (!navigator.mediaDevices?.getUserMedia || !r.ctx) {
       r.recording = false
       setState('idle')
-      talk.current?.(false) // (an interrupted answer: the radio comes back)
       return setNote(MSG.nomic)
     }
     r.maxT = setTimeout(() => release(), MAX_MS) // a minute at most
@@ -378,7 +370,6 @@ export function JadeSheet({ dlg, onTalk }) {
       r.press = null
       setState('idle')
       setNote(MSG.short)
-      talk.current?.(false)
       return
     }
     const pcm = new Int16Array(samples)
@@ -417,7 +408,7 @@ export function JadeSheet({ dlg, onTalk }) {
     r.turn = nextId()
     r.typed = typed
     r.heard = typed // (a typed turn: Linh's bubble is up already; her stt is only its echo)
-    r.saidUnheard = r.spoke = r.echo = r.loud = false
+    r.saidUnheard = r.spoke = r.echo = false
     setState('thinking')
     const fail = (text, st = 'idle') => {
       if (r.ac !== ac) return
@@ -497,7 +488,6 @@ export function JadeSheet({ dlg, onTalk }) {
       setState('speaking')
     } else if (l.t === 'audio') {
       if (stateRef.current !== 'speaking') setState('speaking')
-      if (!r.loud) (r.loud = true), talk.current?.(true) // (a typed turn's voice: the radio pauses for it)
       play(l.pcm)
     }
   }

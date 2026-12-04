@@ -46,7 +46,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 // ctx (from the page): owner, ambient, enterAmbient, leaveAmbient, lock, openSettings, full ({ ok, on, toggle }),
 // scene, openGallery, pickScene, shuffleScene, openInbox (null unless the owner's inbox is on), openAgents (the same, the 🤖's), snd, mix, setMix,
-// openSounds, music ({ source, tune, station, radio(), sp, spAct(action) (the page's Spotify control), spShow() (the
+// openSounds, music ({ source, sp, spAct(action) (the page's Spotify control), spShow() (the
 // card's Spotify tab), player, tvOn }), wx, openWeather,
 // rm + openReminders, tm (app/timed.js useTimed: with it on, a typed reminder goes through the model), pn + openPins, rd + openReading, nw + openNews, gh + openGithub, fc (useFocus) + openFocus, priv (/api/private: the internal apps)
 export function quickActions(ctx) {
@@ -67,8 +67,8 @@ function basics(c) {
   ].filter(Boolean)
 }
 
-// play / pause what the music card plays now (the radio for everyone; the owner's Spotify or home station), and ⏭
-// where that player has one for this viewer. Through the page's own controls, so the music card and Ambient's bar show
+// play / pause what the music card plays now (the owner's Spotify or home station), and ⏭ where that player has one
+// for this viewer; nothing while nothing plays or is picked. Through the page's own controls, so the music card and Ambient's bar show
 // it as if their buttons were pressed:
 // - Spotify: the page's one Spotify control (the card's and the bar's ⏯ / ⏭ are the same): its button spins, a no from
 //   Spotify shows under it as always, and the card turns to its Spotify tab (not saved) so there's something to see.
@@ -100,8 +100,7 @@ function music(c) {
     if (c.owner) out.push({ id: 'next', title: 'Skip song', hint: 'Home station', fa: 'fa-forward-step', keywords: ['next', 'skip', 'music', 'song'], wait: 'Skipping…', run: () => tavarianPost({ action: 'skip' }).then(told) })
     return out
   }
-  const on = m.tune.playing || m.tune.loading
-  return [{ id: 'music', title: on ? 'Pause the radio' : 'Play the radio', hint: m.station?.name, fa: on ? 'fa-pause' : 'fa-play', keywords: [...kw, 'radio', 'lofi'], home: 1, run: m.radio }]
+  return []
 }
 
 // the Sounds panel, play / pause them (once something's switched on), each sound (on, or off again) and each preset

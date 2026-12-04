@@ -3,9 +3,9 @@ import { liveBus } from '../../../../../lib/live.js'
 import { MUSIC, readJson } from '../../../../../lib/assistant.js'
 
 // The owner's assistant plays music on the home page: the owner's page that's showing (a tab in the background, or
-// none open, doesn't play) presses its music card's ⏯ / ⏭, whatever it plays now (the radio, Spotify, the home
-// station: app/page.js, the same as Quick actions' "Play"). From the LAN, no login (lib/gate.js assistantOk).
-//   POST { action: 'play' | 'pause' | 'toggle' | 'next' }   (next: Spotify / the home station; the radio has none)
+// none open, doesn't play) presses its music card's ⏯ / ⏭, whatever it plays now (Spotify, the home station:
+// app/page.js, the same as Quick actions' "Play"). From the LAN, no login (lib/gate.js assistantOk).
+//   POST { action: 'play' | 'pause' | 'toggle' | 'next' }   (next: Spotify / the home station)
 //   -> { sent: how many of the owner's pages heard it }, 409 when none is open
 // It goes down the owner's live stream (app/api/private/settings/events: event 'remote'). A page that was never
 // tapped may not be allowed to start sound (the browser's autoplay rule): tap it once after loading.

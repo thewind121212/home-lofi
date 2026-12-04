@@ -1,6 +1,6 @@
 # home-lofi
 
-A lofi home page: full-screen pixel-art scene, lofi radio, live weather, and a hub of your services.
+A lofi home page: full-screen pixel-art scene, music (Spotify and the Tavarian home station), live weather, and a hub of your services.
 The page is **public**; server stats and internal services appear only for signed-in (or LAN) visitors.
 
 Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
@@ -15,7 +15,7 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
   panels and 🔒 Lock, fading and coming back with Ambient's bar (and raised above the bar where the two would meet, as on
   a phone). Full screen is **F**, Quick actions **⌘K** / **Ctrl+K** / **/**, ⚙️ Settings sits by the header's bell.
 - **Header icons** (by the clock): ⚙️ Settings, 📰 News and GitHub for everyone, the owner's 📌 Pins, 📖 Reading, 🤖 Agents and the 🔔 bell.
-  Reminders have no icon there: their pop-up / pill (bottom left, the pill at any hour while one is open), Ambient's chip and ⌘K open them.
+  Reminders have no icon there: their pill (bottom left, at any hour while one is open; it always loads tucked and opens only when tapped), Ambient's chip and ⌘K open them.
 - **Pins** (the owner's 📌 sheet): paste a link to pin it, or type to search (the words found are marked). The pins
   show **By site** (a section per site, biggest first, day dividers inside, *Show N more* on a long one) or **By date**
   (a section per day); the choice is the device's. Quick filters under the box: a site (a big one, picked, adds its
@@ -38,7 +38,7 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
   Accents and case don't matter ("nhac" finds "nhắc"), but typed with accents the item with those accents comes first
   ("nhạc" the music, "nhắc" the reminders). The title starting with what's typed ranks first, then a word's start, a
   keyword's, the inside of a word, the initials ("hn" Hacker News); at the same kind of match actions come before apps,
-  and letters merely in order ("grfn" Grafana) show only when nothing else fits. Actions: Ambient, Lock, Settings, Full screen, Weather details, play / pause the music (the radio; the owner's
+  and letters merely in order ("grfn" Grafana) show only when nothing else fits. Actions: Ambient, Lock, Settings, Full screen, Weather details, play / pause the music (the owner's
   Spotify or home station, with ⏭), Sounds (the panel, play / pause, each sound on / off, each preset), the scene
   gallery, a random scene or any scene by name; the owner also gets Notifications, Reminders, Pins and the books in
   Reading (Continue in Kavita). Then every app on the Services card (the internal ones when signed in), opening in a
@@ -53,7 +53,7 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
 
   | | when | shows | back with |
   | --- | --- | --- | --- |
-  | **Ambient** (just the scene, music at hand) | ⛰ (bottom right), **H**, or by itself after Settings › Ambient after N s without input | scene + a slim bar (the music that plays: radio, Spotify or the Player, sounds, weather, time, server) + the dock (👁, 🔒). After 5 s without input the bar and the dock fade, leaving the scene, or the scene + a big clock (Settings › When the bar fades); any input brings them back, and only that (the tap, key or wheel that wakes them doesn't also press anything) | 👁 on the dock, **Esc**, **H**, or a tap / click on the bare scene while the bar shows |
+  | **Ambient** (just the scene, music at hand) | ⛰ (bottom right), **H**, or by itself after Settings › Ambient after N s without input | scene + a slim bar (the music that plays: Spotify or the home station, sounds, weather, time, server) + the dock (👁, 🔒). After 5 s without input the bar and the dock fade, leaving the scene, or the scene + a big clock (Settings › When the bar fades); any input brings them back, and only that (the tap, key or wheel that wakes them doesn't also press anything) | 👁 on the dock, **Esc**, **H**, or a tap / click on the bare scene while the bar shows |
   | **Lock** (I'm away, hands off) | 🔒 (on the dock, bottom right), **L** or **Space ×3** quickly (Ambient never locks) | scene + clock + weather + a breathing *swipe to unlock*, in its own look, + what's playing (Lock screen › Music) | **swiping up** anywhere (mouse or finger: far enough or a quick flick; a short one springs back), or **holding Space** ~1 s / **↑ five times**: a small bar fills in the hint's place (let go to empty it), and full, the lock slides away like a swipe |
 
   The lock has its own look (Settings › Lock screen, or 🎨 top right on the lock screen); Ambient's clock keeps the plain one.
@@ -62,35 +62,21 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
   bar and the dock stay while the mouse rests on one of them or the keyboard is in it. Ambient never comes on by itself while locked, with a
   dialog or dropdown open, or with text typed in a field. You always come back to where you were (dashboard or Ambient). The lock isn't saved: a reload opens unlocked
   (a screen-saver lock, not security).
-- **Music**: one card, three tabs (it opens on the last one picked in this browser; switching never stops the radio):
-  - **Radio** (`app/radio.js`): 30 chill stations in 7 moods (focus, chill, jazz & café, piano & classical, Asia,
-    synth & retro, sleep & ambient), with the station's cover, what's on (the live stream's title, or the song on an
-    internet radio) and how many are listening. ⏮ ⏭, a one-tap strip of every station, and the name opens the full list
-    (filter by mood, or 📱 *Screen off*). Volume slider with mute (remembered; iOS only takes the hardware buttons), a 🌙
-    sleep timer (15–90 min, fades out) and 🔗 share (`/?station=<id>` opens with that station and a pulsing ▶).
-    Play / pause / switching fade (crossfade between the two kinds); a station that won't start or dies is skipped
-    with a note. Media keys, headphones and the phone's lock screen control it (Media Session, with the cover).
-    Two kinds of station (`lib/stations.js`):
-    - **YouTube** (22): 24/7 live streams, audio only through a hidden IFrame player. No video IDs in the code: each
-      station names a channel and a title word, and `/api/radio` finds the current live stream with
-      [youtubei.js](https://github.com/LuanRT/YouTube.js) (no API key), cached for 1 hour, so a restarted stream is
-      picked up by itself. They stop when a phone locks, and are skipped if YouTube is blocked (ad blockers).
-    - **📱 Internet radio** (8): the station's own audio stream in an `<audio>` element, so it **keeps playing with a
-      phone's screen off**. `/api/radio/now` reads the song from the station's now-playing API, or from the stream's
-      ICY tag (`lib/radio-now.js`, cached 20 s).
+- **Music**: one card, two tabs, **Spotify** and **Tavarian** (it opens on the last one picked in this browser; visitors
+  see only Spotify):
   - **Spotify**: what you're listening to (a still cover tinting the card, track, artists, a live progress bar) and a
     small **Up next** (click a song: a popup with its cover and *Open in Spotify*), or an empty frame when nothing plays.
     Public; signed in as the owner you also get ⏮ ⏯ ⏭ (Spotify Premium), or *Sign in to control* in a browser where you
     were signed in before. See [Spotify now playing](#spotify-now-playing).
-  - **Player** (`app/player.js`): the home page's own station inside Tavarian (see [Tavarian player](#tavarian-player)),
+  - **Tavarian** (`app/player.js`, owner only): the home page's own station inside Tavarian (see [Tavarian player](#tavarian-player)),
     live for every visitor: the song's cover tinting the card, its title, a progress bar on Tavarian's clock, plain states
     (Playing · Paused · Loading next song · Queue is empty · Stopped · Tavarian unreachable · Disconnected —
     new link needed / Player unavailable · Player not set up; a long title takes two lines), **Up next** (the first two)
     and the last played; *Queue ›* opens the whole list. **One round ▶ / ⏸ button**: for a visitor it listens to the
-    station in this tab (at the radio's volume: the same slider and mute) or stops; starting the radio stops it and
-    listening pauses the radio, so only one of them makes sound. Tuning in spins in the same button (on phones the line
+    station in this tab (volume slider and mute remembered in this browser; iOS only takes the hardware buttons) or stops.
+    Tuning in spins in the same button (on phones the line
     under the player is just a spinner too). Media keys and the phone's lock screen show the song and follow the same
-    button. As with the YouTube stations, iOS stops it when the phone locks.
+    button. iOS stops it when the phone locks.
     Signed in as the owner the row is ⏮ · ▶ / ⏸ · ⏭ · volume · ＋: ▶ listens here and also resumes a paused station or
     plays a stopped queue (one tap), ⏸ pauses it for everyone and stops listening here (like a Spotify Connect pause);
     while the station plays and this tab doesn't listen, ▶ just listens here. ⏮ / ⏭ are for everyone (they spin until
@@ -118,9 +104,9 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
     queued, already played, too long, live stream, not allowed outside YouTube, no YouTube match…) and changes nothing.
     Also **Playlists** (your Tavarian playlists: queue one song or all) and *Tavarian link: name · expires · Revoke link*
     (asks first, like Reset all).
-  The picked tab is filled; a dot on a tab means that source is playing (Player: the station plays on Tavarian).
+  The picked tab is filled; a dot on a tab means that source is playing (Tavarian: the station plays there).
 - **Sounds** (`app/sounds.js`, `lib/sounds.js`, `lib/sound-engine.js`): an ambient-sound mixer for everyone, under
-  whatever music plays (it never pauses the radio, the Player or Spotify, and has its own volume). A slim **Sounds row**
+  whatever music plays (it never pauses the home station or Spotify, and has its own volume). A slim **Sounds row**
   at the bottom of the music card (under every tab) shows what's on (the preset, the sounds that are on, or Off), with
   ▶ / ⏸ for the sounds and a button that opens the panel; **A** opens it too: a tile per sound (tap: on / off, slider: its level), presets (Rainy café, Cozy fireplace,
   Storm night, Seaside, Deep focus), ▶ / ⏸, volume with mute, a sleep timer (15–90 min, then a slow fade out) and Reset.
@@ -134,7 +120,7 @@ Next.js (App Router, JavaScript) · Tailwind CSS v4 · no database.
   (`navigator.audioSession`, Safari 16.4+) and plays a quiet 6 s `<audio>` loop next to the Web Audio graph (the sound
   itself stays on the graph, as on a desktop). Like any music player, that pauses other apps' audio on the phone. When
   no music of the page plays, the lock screen / notification shows *Sounds* with the preset (or the sounds that are on)
-  and ⏯; the radio and the Player take it back when they start. A call or another app pausing them stops the sounds;
+  and ⏯; the Tavarian tab's Listen takes it back when it starts. A call or another app pausing them stops the sounds;
   the lock screen's ▶ (or the panel's) starts them again. Recorded loops (Café, Birds, Thunder, City) are in the
   registry but hidden until their files exist: put `public/sounds/<id>.m4a` in place and set `ready: true` in
   `lib/sounds.js` (fetched and decoded the first time they're turned on, looped gaplessly past the encoder's padding).
@@ -180,7 +166,7 @@ The owner can also sync them across devices, see [Settings sync](#settings-sync-
 | Ambient after / When the bar fades | Ambient after 30 s – 5 min without input (Off: only by hand, ⛰ or H); when its bar fades, show the scene only, or the scene + a big clock. The input that brings the bar back never presses anything (its click is swallowed, and the bar ignores the pointer for 0.4 s); the panels ignore the pointer for 0.4 s after they come back from Ambient or the lock, and the page doesn't scroll while they fade in; it never locks |
 | Sounds | in its own panel (the music card's Sounds row / A): the mix (each sound's on / off and level), volume and sleep timer. Synced like the rest; whether sounds play right now isn't |
 | Notifications | owner only, once the hub is set up: Pop-ups On / Off · Pop up for Everything / Warnings / Errors · In Ambient Show / Hide (the bar's chip and the screensaver line) · On the lock screen Titles (default: no message text, anyone walking past sees it) / Full / Count / Off |
-| Lock screen | Clock size Big / Small / Off · Date Show / Hide · Overlay Off / Soft / Dark · Blur Off / Soft / Strong · Music Bright / Dim / Hide (what plays, above *swipe to unlock*: radio play / pause for anyone, the Player's listen / stop for anyone and ⏭ for the owner, Spotify ⏯ ⏭ for the owner, spinning until Spotify confirms; a paused Spotify stays a minute, then goes unless something changes; Dim fades it until a click / tap or the pointer comes to it) · Weather Show / Hide (under the date). Also on the lock screen itself (🎨 top right): the only settings that change while locked. Blur re-blurs the moving scene every frame, so it costs GPU (Off by default) |
+| Lock screen | Clock size Big / Small / Off · Date Show / Hide · Overlay Off / Soft / Dark · Blur Off / Soft / Strong · Music Bright / Dim / Hide (what plays, above *swipe to unlock*: the home station's listen / stop for the owner and ⏭ for the owner, Spotify ⏯ ⏭ for the owner, spinning until Spotify confirms; a paused Spotify stays a minute, then goes unless something changes; Dim fades it until a click / tap or the pointer comes to it) · Weather Show / Hide (under the date). Also on the lock screen itself (🎨 top right): the only settings that change while locked. Blur re-blurs the moving scene every frame, so it costs GPU (Off by default) |
 
 ## Quick start (dev)
 
@@ -524,7 +510,7 @@ The sheet groups them: **Due now** (highlighted, with **Done** and **Snooze 10 m
 as "19:00 today", "tomorrow 08:00", "Fri 30/10 19:00", ↻ for a repeat; ✓, ✎ edit the title / day / time / repeat, a
 two-tap delete), **No time** (the carry-over list), then **Done** (folded: both lists' last 50, with **Reopen**).
 
-**When one is due**: the pop-up opens with it at any hour (Done / Snooze; tucking it holds until something else rings),
+**When one is due**: the pill turns due at any hour (a tap opens it: Done / Snooze),
 and it shows on Ambient's chip, under the big clock and on the lock screen. The server checks the API every 30 s
 (`lib/timed-ticker.js`, page open or not) and sends each time a reminder rings **once** through the notification hub:
 the 🔔, a pop-up, and a **push to the phones**. Done, snooze or delete takes that notice off; a snooze ending or a
@@ -570,7 +556,7 @@ There's no token: these paths sit under `/api/private`, so the proxy's gate deci
     'daily' | 'weekdays' | 'weekends', minutes?, identity?, icon? }`.
   - Answers 201 `{ habit }`, 400 `{ error, field }`, or 409 when there are already 20.
 - **`POST …/api/private/assistant/music`** `{ action: 'play' | 'pause' | 'toggle' | 'next' }`:
-  - The owner's page that's **showing** presses its music card's ⏯ / ⏭ (the radio, Spotify or the home station,
+  - The owner's page that's **showing** presses its music card's ⏯ / ⏭ (Spotify or the home station,
     whatever the card is on), the same as Quick actions' Play.
   - It goes down the live stream (event `remote`).
   - Answers `{ sent }`, or 409 when no page is open.
