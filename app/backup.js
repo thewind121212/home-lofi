@@ -117,7 +117,6 @@ function BackupSheet({ dlg, b, targets, now }) {
           </button>
         </div>
         {targets.length ? targets.map((t) => <Target key={t.id} t={t} now={now} />) : <p className="text-xs text-lofi-muted">No backup target has run yet.</p>}
-        {(b.last?.warnings > 0 || b.last?.errors > 0) && <p className="text-[10px] text-lofi-muted">What the warnings and errors were: the Discord alert.</p>}
       </section>
     </dialog>
   )
