@@ -818,8 +818,8 @@ docker compose up -d --build
 ## Gaming PC
 
 The Server card shows the gaming PC under the machines: CPU, RAM, GPU and power tiles (CPU and GPU temperature in
-their labels), with uptime and CPU fan on its line, while it's on; a red **offline · last seen HH:MM** and dimmed tiles
-while it's off. The numbers come from [Moni](https://github.com/thewind121212/moni): its Windows service broadcasts
+their labels), with uptime and CPU fan on its line, while it's on; only its line, a red **offline · last seen HH:MM**,
+while it's off (no tiles, so the card stays short). The numbers come from [Moni](https://github.com/thewind121212/moni): its Windows service broadcasts
 them once a second on the LAN (UDP 5005, for the Moni clock), and `moni-relay` (that repo's `relay/`, a container on
 this host with host networking) serves the latest at `GET /status`. `lib/pc.js` asks it at most every 2 s for all tabs,
 and gives up after 1.5 s (a stopped relay is remembered 15 s), so `/api/private` never waits on it.
@@ -843,17 +843,18 @@ PC stops reporting. The button only appears once the key is set both in the rela
 
 ## Backup
 
-The Server card shows the home server's nightly backup under the gaming PC. Its line: **last 03:00 · 2 min**, with
-the warning / error count (details go to Discord, never to the page), **failed** in red, **late** when the last run
-is over 36 h old, **running…** while one runs, and the next run on the right. Then a row per target:
+The Server card shows the home server's nightly backup under the gaming PC as one line: **last 03:00**, with the
+warning / error count (details go to Discord, never to the page), **failed** or **late** (last run over 36 h ago) in
+red, **running…** while one runs, and each target's size against its max on the right. A click opens the detail sheet:
+last / next run, how long it took, and per target:
 
-- **SSD**: the restic repository on the backup SSD, against the disk's size (**not mounted** and dimmed while the disk
-  isn't there).
+- **SSD**: the restic repository on the backup SSD, against the disk's size. No row until the disk has been plugged
+  in and backed up to; after that, **not mounted** while it's gone.
 - **R2**: the off-site copy on Cloudflare R2, against the 10 GB free tier. The free tier counts every bucket of the
   account, so the bar's grey part is the other buckets (when backupd may read the account's analytics).
 
-Each row has the repository's size after every run as a line (its own scale: the change is the point; the bar shows the
-size) and the change since the night before under it. Hover for snapshots kept, what the last run added and the span.
+Each has the repository's size after every run as a line (its own scale: the change is the point; the bar shows the
+size), the change last night and over the line, snapshots kept and what the last run added.
 
 The numbers come from **backupd** (`~/Projects/backup` on the host, a Go container): `GET /api/v1/summary` on this app's
 docker network, as `http://backupd:8098` (backupd joins the network, like `power-meter`). `lib/backup.js` asks it at
