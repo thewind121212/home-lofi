@@ -3,7 +3,7 @@
 // Sounds: the ambient-sound mixer (rain, wind, brown noise, a fireplace, the sea) for everyone, under whatever music
 // plays. The rules and the raw sound live in lib/sounds.js, the Web Audio graph in lib/sound-engine.js; this is the
 // hook that runs it for the page, the panel (A, or the music card's Sounds row), that row, and the little mute chip on
-// Ambient's bar and the lock screen. Sounds never touch the radio, the home station or Spotify: their own graph, their own volume.
+// Ambient's bar and the lock screen. Sounds never touch the home station or Spotify: their own graph, their own volume.
 // On a phone they play on like music with the screen locked (lib/sounds.js soundsMedia: a playback audio session and a
 // quiet <audio> loop next to the graph), with their own title and ⏯ on the lock screen when no music of the page plays.
 import { useEffect, useRef, useState } from 'react'
@@ -12,14 +12,14 @@ import {
   setLayer, shownLayers, soundsLabel, soundsLine, soundsMedia, timerEnd,
 } from '../lib/sounds'
 import { SLEEP_TAU, TAU, buildVoice, createEngine, loadFile, pump, ramp } from '../lib/sound-engine'
-import { claimMediaSession, mediaSessionOwner } from './radio'
+import { claimMediaSession, mediaSessionOwner } from './media'
 import { Choice, closeDialog, useStillPage } from './settings'
 
 const PUMP_MS = 20_000 // top up the envelopes (lib/sound-engine.js AHEAD = 90 s: plenty for a throttled hidden tab)
 
 // iOS's audio session for the page (Safari 16.4+; elsewhere there's none and this does nothing): 'playback' while
 // sounds play (on with the screen locked, past the silent switch; like any music player it pauses other apps' audio on
-// the phone, as the radio does), 'auto' again after
+// the phone, as the home station does), 'auto' again after
 function audioSession(type) {
   try {
     const s = navigator.audioSession
@@ -49,7 +49,7 @@ function soundsCover() {
   return (cover = c.toDataURL('image/png'))
 }
 
-// The engine for the page. mix: the saved mix (settings.sounds); music: the radio or the Player's Listen is playing in
+// The engine for the page. mix: the saved mix (settings.sounds); music: the Tavarian tab's Listen is playing in
 // this page (they keep the lock screen then). Nothing plays on page load (browsers block it, and it'd be a surprise):
 // the mix is restored, and the first tap on a tile, a preset or ▶ starts it.
 // -> { supported, playing, muted, on (playing with something switched on: the chips show), endsAt (sleep timer, epoch ms),
@@ -196,7 +196,7 @@ export function useSounds(mix, { music = false } = {}) {
 
   // The Media Session (the lock screen / notification, media keys): taken while sounds are all that plays in the page,
   // with "Sounds", the preset or what's on, and ⏯ that stop / start them. Once it's theirs it stays (the lock screen's
-  // ▶ starts them again) until the radio or the Player starts and takes it back.
+  // ▶ starts them again) until the Tavarian tab's Listen starts and takes it back.
   // (▶ with every sound switched off meanwhile does nothing: it would only take the playback session for a moment)
   const label = soundsLabel(mix)
   const play = () => audibleLayers(mixRef.current).length > 0 && start()

@@ -10,7 +10,7 @@
 //   streamId (song change, seek, resume) swaps the source. Whenever no stream plays (one ended, a cut, loading, a
 //   short paused / idle) the element loops silence so a locked iPhone keeps the page running and the next song can
 //   start, and lets go if nothing comes; it comes back by itself when the station plays again (if this tab still
-//   listens). Volume and mute follow the radio's (Music passes them in).
+//   listens). Volume and mute: the page's music volume (app/media.js useVolume, Music passes it in).
 // - PlayerPanel (the tab), PlayerSheet (a <dialog> like Settings: queue, recent, and for the owner: Add — Search or
 //   link · Import playlist —, playlists, the Tavarian link) and PlayerMini (ambient bar and lock screen). Guests listen and watch; the owner's
 //   buttons post to /api/private/settings/tavarian, lock while it's in flight and spin until a state shows the change.
@@ -25,7 +25,7 @@ import {
   placedText, placementIcon, placementLabel, plain, positionAt, reasonText, remapOrder, renewIn, restoreOrder, sameOrder, bulkRemovedLine, songErrorText, sourceLabel, statusInfo, cardList,
   songLink, thumbOf, ticketOk, toggleIn, transitionLine, undoPlan, videoUrl,
 } from '../lib/player'
-import { claimMediaSession, mediaSessionOwner, silentWav, useMounted } from './radio'
+import { claimMediaSession, mediaSessionOwner, silentWav, useMounted } from './media'
 import { closeDialog, motionOff, useStillPage } from './settings'
 import { SongSheet } from './song-card'
 import { settleFlip, useFlip } from './flip'
@@ -259,7 +259,7 @@ export function useTavarian({ keep = false } = {}) {
 }
 
 // ---- the sound ----
-// onListen(): called inside the Listen tap (the page pauses the radio there)
+// onListen(): called inside the Listen tap
 export function usePlayerAudio(tv, { owner, onListen }) {
   const [listening, setListening] = useState(false)
   const [phase, setPhase] = useState('off') // off | connecting | playing | waiting (listening, the station isn't playing)
@@ -270,7 +270,7 @@ export function usePlayerAudio(tv, { owner, onListen }) {
   const live = useRef({})
   live.current = { tv, owner, onListen }
   const fn = useRef({})
-  // the Media Session handlers while this tab listens (claimed from the radio in listen())
+  // the Media Session handlers while this tab listens (claimed in listen())
   // (play / pause follow the one button's rule: for the owner they also resume / pause the station)
   // (▶ while still listening: nothing may be coming out, so it joins again: kick)
   const media = useRef({ play: () => (m.want ? fn.current.kick() : fn.current.press()), pause: () => m.want && fn.current.press(), stop: () => fn.current.stop() }).current
@@ -607,7 +607,7 @@ export function usePlayerAudio(tv, { owner, onListen }) {
     listen,
     stop,
     press, // the one play / pause button
-    // the radio's volume and mute (0-100, 0 = muted), for this element too
+    // the page's music volume and mute (0-100, 0 = muted), for this element too
     setVolume: (v) => ((m.level = v), apply()),
   }
 }

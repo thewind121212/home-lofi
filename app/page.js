@@ -3,9 +3,8 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AUTH_URL, DAY_SCENES, DEFAULT_LOC, SCENES, SCENES_URL, SERVICES } from '../lib/data'
-import { STATIONS, stationById } from '../lib/stations'
 import { privateAnswer, retryIn } from '../lib/private-poll'
-import { RadioPanel, StationList, coverOf, useMounted, useRadio, useRadioInfo } from './radio'
+import { useVolume } from './media'
 import { PlayerMini, PlayerPanel, usePlayer } from './player'
 import { SP_LOCK_REST, autoTab, musicSource, spOn, startedTab } from '../lib/player'
 import { isStationDevice, pollCounts, volumeAnswer } from '../lib/spotify-volume'
@@ -99,26 +98,6 @@ export default function Home() {
   const [priv, privFailed] = usePrivate()
   const [spotify, applySpotify] = useSpotify()
   const steam = useSteam()
-  const info = useRadioInfo()
-  // the radio station: a shared link's (?station=id, then the address is tidied), else the last one picked here
-  const [stationId, setStationId] = useState('lofi')
-  const [stationKnown, setStationKnown] = useState(false) // read from this browser (the radio shows stand-ins till then)
-  const [invite, setInvite] = useState(false) // came from a shared link: the play button calls
-  useEffect(() => {
-    const shared = new URLSearchParams(location.search).get('station')
-    if (shared && STATIONS.some((s) => s.id === shared)) {
-      save('station', shared)
-      save('audioTab', 'radio') // read by the audio tabs' effect below, so the Radio tab opens
-      setInvite(true)
-      const u = new URL(location.href)
-      u.searchParams.delete('station')
-      history.replaceState(history.state, '', u)
-    }
-    setStationId(stationById(load('station', 'lofi')).id)
-    setStationKnown(true)
-  }, [])
-  const pickStation = (id) => (setStationId(id), save('station', id))
-  const station = stationById(stationId)
   const videoRef = useRef(null)
   const setDlg = useRef(null)
   const galDlg = useRef(null)
@@ -169,8 +148,6 @@ export default function Home() {
     if (keys.includes('scene') && set.onLoad === 'keep') setScene(load('scene', 'london'))
     if (keys.includes('location')) setCloudLoc(load('location', null))
   }, syncHold, soundsOn, (kind) => (kind !== 'habits' && kind !== 'pins' && kind !== 'reminders' && kind !== 'focus' && kind !== 'news' && kind !== 'github' && notifyLive.current(kind), kind !== 'notify' && habitsLive.current(kind), pinsLive.current(kind), kind !== 'notify' && remindersLive.current(kind), focusLive.current(kind), newsLive.current(kind), ghLive.current(kind)), (ev) => remote.current(ev))
-  const music = useRef(null) // Music's { toggle, pause }, so the ambient bar can drive the same player
-  const [tune, setTune] = useState({ playing: false, loading: false }) // Music's state, mirrored for the ambient bar
   // Scene weather: the wanted variant (null = Live, still waiting for the weather), and the one actually shown.
   // A variant that failed to load falls back to the signature files for that scene.
   // ponytail: failures are remembered until reload, so variants uploaded later show up after a refresh
@@ -345,36 +322,34 @@ export default function Home() {
   }
   const inboxKey = useRef(null) // N, for the key handler below (it's set up once): only for the owner
   inboxKey.current = hub.on ? openInbox : null
-  // the music card's tab: the last one picked in this browser (switching never stops the radio)
-  const [audioTab, setAudioTab] = useState('radio')
+  // the music card's tab: Spotify | Tavarian (the owner's), the last one picked in this browser
+  const [audioTab, setAudioTab] = useState('spotify')
   useEffect(() => {
-    const t = load('audioTab', 'radio')
+    const t = load('audioTab', 'spotify')
     if (AUDIO_TABS.some(([id]) => id === t)) setAudioTab(t)
   }, [])
   const autoPicked = useRef(false) // the page-open pick below is done (or a tab was picked by hand first)
   const pickAudio = (t) => ((autoPicked.current = true), setAudioTab(t), save('audioTab', t))
-  // the Player tab's station (app/player.js); only one source makes sound: Listen pauses the radio (inside the tap),
-  // and the radio starting stops listening (Spotify plays elsewhere, so neither touches it)
-  const player = usePlayer({ owner, onListen: () => music.current?.pause() })
-  useEffect(() => {
-    if (tune.playing || tune.loading) player.stop()
-  }, [tune.playing, tune.loading])
-  // the home station (Player tab, ambient bar, lock screen) is the owner's own: visitors don't see it (a visitor's saved
-  // Player tab shows the Radio; not saved, so the owner's pick on this browser stays)
+  // the Tavarian tab's home station (app/player.js) and the music volume it plays at (app/media.js)
+  const player = usePlayer({ owner })
+  const vol = useVolume()
+  useEffect(() => void player.setVolume(vol.muted ? 0 : vol.volume), [vol.muted, vol.volume])
+  // the home station (Tavarian tab, ambient bar, lock screen) is the owner's own: visitors don't see it (a visitor's
+  // saved Tavarian tab shows Spotify; not saved, so the owner's pick on this browser stays)
   const tvOn = owner && !player.off && !player.revoked
   const tvPlaying = tvOn && Boolean(player.state?.song) && player.state.status === 'playing'
-  const musicTab = !owner && audioTab === 'player' ? 'radio' : audioTab
-  const source = musicSource(musicTab, tune, spotify, { listening: player.listening, song: tvOn ? player.state?.song : null, playing: tvPlaying, owner })
+  const musicTab = !owner && audioTab === 'player' ? 'spotify' : audioTab
+  const source = musicSource(musicTab, spotify, { listening: player.listening, song: tvOn ? player.state?.song : null, playing: tvPlaying, owner })
   // the owner's music card opens on what plays: the home station, then Spotify, else the tab picked last (lib autoTab).
   // Once per page load, when both have answered; not saved, so the last pick by hand stays the default
   useEffect(() => {
-    if (autoPicked.current || !owner || invite) return // (a shared station link opens the Radio tab)
+    if (autoPicked.current || !owner) return
     const tvKnown = !tvOn || !player.reachable || player.state != null
     if (!tvKnown || spotify === undefined) return
     autoPicked.current = true
     const t = autoTab({ tvPlaying, spPlaying: spOn(spotify) && Boolean(spotify.playing) })
     if (t) setAudioTab(t)
-  }, [owner, invite, tvOn, tvPlaying, player.reachable, player.state, spotify])
+  }, [owner, tvOn, tvPlaying, player.reachable, player.state, spotify])
   // and later, while the page stays open: the station or Spotify starting to play switches to its tab (lib startedTab;
   // a song change or a short pause isn't a start). Not saved either
   const seenPlay = useRef({})
@@ -383,9 +358,9 @@ export default function Home() {
   const spLast = useRef(false)
   const spPlaying = spotify?.error ? spLast.current : (spLast.current = spOn(spotify) && Boolean(spotify.playing))
   useEffect(() => {
-    const t = startedTab(seenPlay.current, { tvPlaying: tvActive, spPlaying, radioHere: tune.playing || tune.loading })
-    if (t && owner && !invite && autoPicked.current) setAudioTab(t)
-  }, [owner, invite, tvActive, spPlaying, tune.playing, tune.loading])
+    const t = startedTab(seenPlay.current, { tvPlaying: tvActive, spPlaying })
+    if (t && owner && autoPicked.current) setAudioTab(t)
+  }, [owner, tvActive, spPlaying])
   // the bar's ☰ (owner): back to the dashboard, the Player tab, its queue open (openQueue: when it was asked for)
   const [openQueue, setOpenQueue] = useState(0)
   // (cleared once used, so a later remount of the Player tab doesn't open it unasked)
@@ -393,7 +368,7 @@ export default function Home() {
   // the owner's Spotify controls (⏯ ⏭): one for the page, so the music card, Ambient's bar, the lock screen and Quick
   // actions press the same buttons (each spins and shows Spotify's no, wherever it was pressed from)
   const spCtl = useSpotifyControl(applySpotify)
-  const mini = { source, tune, onRadio: () => music.current?.toggle(), sp: spotify, owner, spCtl, station, info, player, onQueue: owner ? showQueue : undefined }
+  const mini = { source, sp: spotify, owner, spCtl, player, onQueue: owner ? showQueue : undefined }
   const [wasOwner, setWasOwner] = useState(false)
   useEffect(() => {
     if (owner) save('owner', true)
@@ -496,8 +471,8 @@ export default function Home() {
   }, [])
 
   // Sounds (app/sounds.js): the mix is a setting (saved, synced for the owner); playing or not is this page's only.
-  // music: the radio or the Player's Listen plays here, so they keep the phone's lock screen (Spotify plays elsewhere)
-  const snd = useSounds(set.sounds, { music: tune.playing || tune.loading || player.listening })
+  // music: the Tavarian tab's Listen plays here, so it keeps the phone's lock screen (Spotify plays elsewhere)
+  const snd = useSounds(set.sounds, { music: player.listening })
   soundsOn.current = snd.playing
   useEffect(() => void cloud.live(), [snd.playing]) // started from the lock screen with the stream shut: open it again
   const setMix = (sounds) => update({ sounds })
@@ -524,19 +499,6 @@ export default function Home() {
     d.open || d.showModal()
     const touch = matchMedia('(hover: none)').matches
     d.querySelector(touch ? '#jd-title' : '.jd-input')?.focus()
-  }
-  // while Jade listens and talks the radio pauses, and plays again after if it was playing (the home station and
-  // Spotify are left alone: one is the phone's locked-screen lifeline, app/player.js; the other plays elsewhere)
-  const jadePaused = useRef(false)
-  const onJade = (talking) => {
-    if (talking && tune.playing) {
-      jadePaused.current = true
-      music.current?.pause()
-    } else if (!talking && jadePaused.current) {
-      jadePaused.current = false
-      // (toggle flips: if it was started again meanwhile, it stays as it is)
-      if (!tune.playing && !tune.loading) music.current?.toggle()
-    }
   }
   // Quick actions (app/quick.js): ⌘K / Ctrl+K, "/", the dock's 🔍. Its keys close it again
   // (the field takes the focus inside the key press or tap itself: iOS opens its keyboard only then)
@@ -598,7 +560,7 @@ export default function Home() {
     openAgents: agents.on ? openAgents : null,
     snd, mix: set.sounds, setMix, openSounds,
     // (spShow: the card turns to Spotify, not saved, like startedTab, so the change and any no from Spotify show there)
-    music: { source, tune, station, radio: () => music.current?.toggle(), sp: spotify, spAct: spCtl.act, spShow: () => amb.ambient || setAudioTab('spotify'), player, tvOn },
+    music: { source, sp: spotify, spAct: spCtl.act, spShow: () => amb.ambient || setAudioTab('spotify'), player, tvOn },
     wx, openWeather: () => weather.current?.openDetail(),
     rm: reminders, tm: timed, openReminders, pn: pins, openPins, rd: reading, openReading, nw: news, openNews, gh: github, openGithub, fc: focus, openFocus,
     priv,
@@ -612,7 +574,7 @@ export default function Home() {
     const press = (id) => acts.find((a) => a.id === id)?.run()
     const m = quick.music
     const playing =
-      m.source === 'spotify' && spOn(m.sp) ? Boolean(m.sp.playing) : m.source === 'tavarian' && m.tvOn && m.player?.state?.song ? Boolean(m.player.listening) : m.tune.playing || m.tune.loading
+      m.source === 'spotify' && spOn(m.sp) ? Boolean(m.sp.playing) : m.source === 'tavarian' && m.tvOn && m.player?.state?.song ? Boolean(m.player.listening) : false
     if (action === 'next') press('next')
     else if (action === 'toggle' || (action === 'play' && !playing) || (action === 'pause' && playing)) press('music')
   }
@@ -693,7 +655,7 @@ export default function Home() {
           </div>
         </header>
 
-        {/* Each block is mounted once (the radio never restarts) and placed by the grid:
+        {/* Each block is mounted once (the music never restarts) and placed by the grid:
             phones: one column, Steam · Music · Sounds · Weather · Hub · Habits (owner) · Services
             lg (laptops): two columns, Steam + Music + Sounds + Weather on the left, Hub + Habits +
               Services on the right
@@ -703,7 +665,7 @@ export default function Home() {
         <main className="grow grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_auto_1fr] 2xl:grid-rows-1 gap-6 lg:items-start">
           <div className="lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 2xl:col-span-3 2xl:row-span-1 2xl:sticky 2xl:top-8 flex flex-col gap-6">
             <SteamCard d={steam} />
-            <Music ctl={music} onTune={setTune} spotify={spotify} spCtl={spCtl} owner={owner} wasOwner={wasOwner} tab={musicTab} pick={pickAudio} station={station} stationKnown={stationKnown} info={info} onStation={pickStation} invite={invite} player={player} openQueue={openQueue} />
+            <Music spotify={spotify} spCtl={spCtl} owner={owner} wasOwner={wasOwner} tab={musicTab} pick={pickAudio} player={player} vol={vol} openQueue={openQueue} />
             {/* (the owner's Reminders, Pins and Reading: icons by the header's bell) */}
             <SoundsCard snd={snd} mix={set.sounds} onOpen={openSounds} />
           </div>
@@ -785,7 +747,7 @@ export default function Home() {
       <SoundsPanel dlg={sndDlg} snd={snd} mix={set.sounds} setMix={setMix} now={now} synced={owner} />
       <RemindersSheet rm={reminders} dlg={remDlg} pn={pins} tm={timed} />
       <PinsSheet pn={pins} dlg={pinDlg} />
-      <JadeSheet dlg={jadeDlg} onTalk={onJade} />
+      <JadeSheet dlg={jadeDlg} />
       {/* (pins onto a habit or a reminder: one picker, over whichever sheet opened it) */}
       <LinkPicker pn={pins} />
       <ReadingSheet rd={reading} dlg={readDlg} />
@@ -1231,11 +1193,12 @@ function LockScreen({ onUnlock, set, update, full, screen, notices, children }) 
 }
 
 // Ambient's slim bar: music (MiniPlayer) | sounds (mute chip, while they play) | focus (its countdown, while one runs) |
-// notifications (the newest unread) | weather | time | server. Segments without data are left out; 👁 Show panels and 🔒 Lock are on the dock, bottom right.
-// Phones: labels (station, place, date) drop, below 375px the equalizer too, and the server stats get their own row.
+// notifications (the newest unread) | weather | time | server. Segments without data are left out (the music too, while
+// nothing plays or is picked); 👁 Show panels and 🔒 Lock are on the dock, bottom right.
+// Phones: labels (track, place, date) drop, below 375px the equalizer too, and the server stats get their own row.
 // calm: faded out (and inert: no Tab into an invisible bar), mounted still so it fades back in; settling: just came
 // back, it ignores the pointer for a moment. hover: a ref Home reads, true while the mouse rests on it (it stays then)
-const SEG = 'flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 border-l border-white/10'
+const SEG = 'flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 border-l border-white/10 first:border-l-0'
 const FIRST_SEG = 'flex items-center gap-1.5 sm:gap-2 pl-0.5 pr-2.5 sm:pr-4' // the music, first: no divider before it
 function AmbientBar({ now, wx, priv, mini, sounds, notice, reminders, focus, calm, settling, barRef, hover }) {
   const { unit, clock } = useContext(Prefs)
@@ -1250,9 +1213,11 @@ function AmbientBar({ now, wx, priv, mini, sounds, notice, reminders, focus, cal
       onPointerLeave={() => (hover.current = false)}
       className={`glass-panel fixed z-20 inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] mx-auto w-fit max-w-[calc(100%-2rem)] rounded-3xl sm:rounded-full p-1.5 flex flex-wrap items-center justify-center gap-y-1.5 font-mono text-sm text-white transition-opacity duration-700 ${calm ? 'opacity-0 pointer-events-none' : 'motion-safe:animate-[panel-in_0.45s_cubic-bezier(0.2,0.8,0.2,1)]'} ${settling ? 'pointer-events-none' : ''}`}
     >
-      <div className={FIRST_SEG}>
-        <MiniPlayer {...mini} variant="bar" />
-      </div>
+      {mini.source && (
+        <div className={FIRST_SEG}>
+          <MiniPlayer {...mini} variant="bar" />
+        </div>
+      )}
 
       {sounds && <div className={SEG}>{sounds}</div>}
       {/* the focus session's countdown (app/focus.js FocusChip): only while one runs */}
@@ -1317,28 +1282,16 @@ function AmbientBar({ now, wx, priv, mini, sounds, notice, reminders, focus, cal
   )
 }
 
-// the audio card's tabs: [id, label, icon]
+// the audio card's tabs: [id, label, icon] (Tavarian: the owner's home station)
 const AUDIO_TABS = [
-  ['radio', 'Radio', 'fa-solid fa-radio'],
   ['spotify', 'Spotify', 'fa-brands fa-spotify'],
-  ['player', 'Player', 'fa-solid fa-music'],
+  ['player', 'Tavarian', 'fa-solid fa-house-signal'],
 ]
-function Music({ ctl, onTune, spotify, spCtl, owner, wasOwner, tab, pick, station, stationKnown, info, onStation, invite, player, openQueue }) {
-  const host = useRef(null)
-  const [list, setList] = useState(false) // the station list popup
-  const r = useRadio({ station, info, onStation, onTune, host })
-  const live = { radio: r.status === 'playing', spotify: Boolean(spotify?.enabled && spotify.track && spotify.playing), player: !player.off && !player.revoked && player.state?.status === 'playing' }
-  // the ambient bar's / lock screen's play button calls this same toggle() straight from its click (iOS gesture rule);
-  // pause(): Listen on the Player tab stops the radio
-  useEffect(() => {
-    ctl.current = { toggle: r.toggle, pause: r.pause }
-  })
-  // the Player plays at the radio's volume (one slider, one mute for both)
-  useEffect(() => void player.setVolume(r.muted ? 0 : r.volume), [r.muted, r.volume])
-
+function Music({ spotify, spCtl, owner, wasOwner, tab, pick, player, vol, openQueue }) {
+  const live = { spotify: Boolean(spotify?.enabled && spotify.track && spotify.playing), player: !player.off && !player.revoked && player.state?.status === 'playing' }
   return (
     <div className="glass-panel rounded-3xl p-6 relative overflow-hidden flex flex-col h-[320px]">
-      {/* Radio | Spotify | Player: the picked tab is filled (Spotify in its green); a dot marks a source that's playing */}
+      {/* Spotify | Tavarian: the picked tab is filled (Spotify in its green); a dot marks a source that's playing */}
       <div role="tablist" aria-label="Audio" className="shrink-0 flex items-center gap-1.5 mb-3 z-20">
         {AUDIO_TABS.filter(([id]) => owner || id !== 'player').map(([id, label, icon]) => {
           const on = tab === id
@@ -1368,15 +1321,9 @@ function Music({ ctl, onTune, spotify, spCtl, owner, wasOwner, tab, pick, statio
 
       {/* above the tabs (z-20) only while an Up next popup is open */}
       <div role="tabpanel" id="audio-panel" aria-labelledby={`audio-tab-${tab}`} className="grow min-h-0 flex flex-col z-10 has-[[role=dialog]]:z-30">
-        {tab === 'radio' && <RadioPanel r={r} station={station} known={stationKnown} info={info} invite={invite} onList={() => setList(true)} />}
-        {tab === 'radio' && list && <StationList r={r} current={station.id} info={info} playing={r.status === 'playing'} onClose={() => setList(false)} />}
         {tab === 'spotify' && <SpotifyPanel sp={spotify} owner={owner} wasOwner={wasOwner} ctl={spCtl} />}
-        {tab === 'player' && <PlayerPanel p={player} owner={owner} vol={r} openQueue={openQueue} />}
+        {tab === 'player' && <PlayerPanel p={player} owner={owner} vol={vol} openQueue={openQueue} />}
       </div>
-
-      {/* (above the tab's own blurred cover, z-20 like the tabs; under an open Up next / station popup, z-30) */}
-
-      <div ref={host} className="youtube-hidden" />
     </div>
   )
 }
@@ -3200,7 +3147,7 @@ function useSpotifyVolume(on) {
   const toggleMute = () => (level > 0 ? ((m.unmute = level), set(0)) : set(m.unmute || 50))
   return { dev, level, set, toggleMute, err }
 }
-// the volume row next to ⏮ ⏯ ⏭: the radio's grey slider + %, or a note where the device keeps its own volume. The
+// the volume row next to ⏮ ⏯ ⏭: the grey slider + %, or a note where the device keeps its own volume. The
 // home station's Spotify player (go-librespot on Tavarian) ignores Spotify's volume on purpose: each listener sets
 // their own in the Player tab, so it gets a note instead of a slider that does nothing
 function SpVolume({ v }) {
@@ -3380,13 +3327,11 @@ function SignInToControl() {
 
 // Which music the ambient bar and the lock screen show: musicSource() in lib/player.js (whatever is playing wins).
 
-// What's playing, small: in the ambient bar (variant "bar") and on the lock screen ("lock"). Radio: play / pause for
-// everyone. Spotify: cover, track, artists; the owner also gets play / pause and next (the button spins until Spotify
+// What's playing, small: in the ambient bar (variant "bar") and on the lock screen ("lock"). Spotify: cover, track, artists; the owner also gets play / pause and next (the button spins until Spotify
 // confirms the change). The lock shows only music that plays: nothing at all when nothing does, and a paused Spotify
 // for a minute (then it goes, unless it plays again or the track changes). Player (Tavarian's home station): Listen /
 // stop for everyone, ⏭ for the owner; on the lock only while this tab listens or the station plays.
-function MiniPlayer({ variant, source, tune, onRadio, sp, owner, spCtl: ctl, station, info, player, onQueue }) {
-  const mounted = useMounted()
+function MiniPlayer({ variant, source, sp, owner, spCtl: ctl, player, onQueue }) {
   const lock = variant === 'lock'
   // lock: how long Spotify has sat paused; re-render when the minute is up
   const [, tick] = useState(0)
@@ -3441,25 +3386,7 @@ function MiniPlayer({ variant, source, tune, onRadio, sp, owner, spCtl: ctl, sta
     return <PlayerMini p={player} owner={owner} lock={lock} box={box} eq={eq(player.listening && player.phase === 'playing', 'bg-lofi-primary')} onQueue={lock ? undefined : onQueue} />
   }
 
-  if (lock && !tune.playing && !tune.loading) return null // the lock shows only music that plays
-  return (
-    <div className={box} role={lock ? 'group' : undefined} aria-label={lock ? 'Now playing' : undefined}>
-      <button
-        onClick={onRadio}
-        title={tune.playing ? 'Pause' : 'Play'}
-        aria-label={`${tune.playing ? 'Pause' : 'Play'} ${station.name} radio`}
-        className="w-9 h-9 shrink-0 rounded-full bg-lofi-primary text-lofi-base flex items-center justify-center hover:bg-lofi-highlight transition-colors shadow-[0_0_12px_color-mix(in_oklab,var(--color-lofi-primary)_40%,transparent)]"
-      >
-        <i className={`fa-solid text-xs ${tune.loading ? 'fa-spinner fa-spin' : tune.playing ? 'fa-pause' : 'fa-play ml-0.5'}`} aria-hidden="true" />
-      </button>
-      {mounted && <img src={coverOf(station, info) ?? undefined} alt="" className={`${lock ? 'w-11 h-11 rounded-xl' : 'max-sm:hidden w-8 h-8 rounded-lg'} object-cover shrink-0 ${tune.playing ? '' : 'opacity-70'}`} />}
-      <span className={`${lock ? '' : 'max-sm:hidden'} font-sans text-xs text-lofi-text whitespace-nowrap`}>
-        <span aria-hidden="true">{station.emoji}</span> {station.name}
-      </span>
-      {/* equalizer: dances while playing, rests low when paused (and stands still with reduced motion) */}
-      {eq(tune.playing, 'bg-lofi-primary')}
-    </div>
-  )
+  return null // nothing playing or picked: no music on the bar / lock screen
 }
 
 // a Spotify control button; the big one is the green play / pause
