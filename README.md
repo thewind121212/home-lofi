@@ -427,11 +427,13 @@ long_job && scripts/notify.sh -l success "Job done" || scripts/notify.sh -l erro
 - **Compact** (Ambient, bar up): a chip on the bar with the newest unread (phones: the icon and the count). It opens the inbox.
 - **Screensaver** (Ambient, bar faded): one quiet line under the big clock, or a small pill at the bottom with *Scene
   only*. Info and success go after 30 minutes; warnings and errors stay until read.
-- **Lock screen**: the newest 3 unread as cards above the music, then "+N more". By default **titles only** (no message
-  text: anyone walking past sees the lock screen); Settings can show the full text, only a count, or nothing.
-  **Swipe** a card left or right to dismiss it (like ✕ in the inbox), or the "+N more" / count pill to mark them all
-  read (they leave the lock screen; the inbox keeps them). It happens on every device: there the card fades and the
-  rest glide up. An upward swipe still unlocks (which way a press goes is settled in its first 8 px).
+- **Lock screen**: 🔔 with the unread count and **Clear all**, then the newest 3 unread as cards above the music. By
+  default **titles only** (no message text: anyone walking past sees the lock screen); Settings can show the full text,
+  only a count, or nothing. **Tap** a card to read its whole message (✕ there dismisses it; on a phone the open card
+  shows alone), **swipe** it left or right to dismiss it (like ✕ in the inbox), swipe the 🔔 pill to mark them all read
+  (they leave the lock screen; the inbox keeps them). Clear all empties the inbox, as its own Clear all does. It happens
+  on every device: there the card fades and the rest glide up. A press that starts on a notice never unlocks: swipe up
+  anywhere else.
 
 **How they arrive**: the notice goes into Postgres (two small tables, created on first use; the newest 200 are kept,
 none older than 30 days). The server then says `notify` on the owner's live stream (`/api/private/settings/events`,

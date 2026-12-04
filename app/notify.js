@@ -164,7 +164,9 @@ export function useNotify(owner, set, dlg, { ch = null, counts = null } = {}) {
     },
     dismiss(id) {
       const h = hubRef.current
-      setHub({ ...h, items: h.items.filter((i) => i.id !== id) })
+      // (the ref follows at once: several dismisses in one tap, the lock's Clear all, each start from the last)
+      hubRef.current = { ...h, items: h.items.filter((i) => i.id !== id) }
+      setHub(hubRef.current)
       setToasts((t) => ({ ...t, show: t.show.filter((i) => i.id !== id) }))
       const gone = (fn) => (pending.current = { ...pending.current, gone: fn(pending.current.gone) })
       gone((g) => [...g.filter((x) => x.id !== id), { id, after: null }])
@@ -177,7 +179,8 @@ export function useNotify(owner, set, dlg, { ch = null, counts = null } = {}) {
       const h = hubRef.current
       const top = maxId(h.items)
       if (!top) return
-      setHub({ ...h, items: [] })
+      hubRef.current = { ...h, items: [] }
+      setHub(hubRef.current)
       setToasts({ show: [], more: 0 })
       const was = pending.current.upTo
       pending.current = { ...pending.current, upTo: Math.max(was, top) }
@@ -518,7 +521,7 @@ export function SaverNote({ note, now, pill = false }) {
 // and the rest glide up (useFlip), a stack read elsewhere fades out (it stays on screen a moment for that).
 // notes: lib/notify.js lockNotes() | null; onDismiss(id), onSeen(): the hub's dismiss / markAllRead
 const LEAVE_STACK_MS = 260
-export function LockNotices({ notes, now, onDismiss, onSeen }) {
+export function LockNotices({ notes, now, onDismiss, onSeen, onClear }) {
   const t = now ?? Date.now()
   // the last stack shown, kept while it fades out (read everywhere: notes became null)
   const [last, setLast] = useState(notes)
@@ -531,13 +534,23 @@ export function LockNotices({ notes, now, onDismiss, onSeen }) {
   }, [notes])
   const n = notes ?? last
   const rows = useRef(null)
-  useFlip(rows, flipSig([...(n?.show ?? []).map((i) => i.id), n?.more > 0 ? '~more' : '']))
+  const [tapped, setOpen] = useState(null) // the card tapped open (its whole message and ✕)
+  const open = n?.show.some((i) => i.id === tapped) ? tapped : null
+  useFlip(rows, flipSig((n?.show ?? []).map((i) => i.id)))
   if (!n) return null
-  const pill = (count, more) => (
-    <Swipe onGone={onSeen} label="Swipe sideways to mark them all read" className="glass-panel h-9 px-3.5 rounded-full flex items-center gap-2 font-mono text-xs text-white">
-      <i className="fa-solid fa-bell text-lofi-primary text-[11px]" aria-hidden="true" />
-      {more ? `+${count} more` : `${count} new notification${count === 1 ? '' : 's'}`}
-    </Swipe>
+  // 🔔 count (swipe it: all read) and Clear all (removes them, as swiping each card away)
+  const head = (
+    <div className="flex items-center gap-2">
+      <Swipe onGone={onSeen} label="Swipe sideways to mark them all read" className="glass-panel h-9 px-3.5 rounded-full flex items-center gap-2 font-mono text-xs text-white">
+        <i className="fa-solid fa-bell text-lofi-primary text-[11px]" aria-hidden="true" />
+        <span className="tabular-nums">{n.total}</span>
+      </Swipe>
+      {onClear && (
+        <button type="button" onClick={onClear} className="glass-panel h-9 px-3.5 rounded-full flex items-center gap-2 font-mono text-xs text-lofi-text hover:text-white transition-colors">
+          <i className="fa-solid fa-broom text-[11px]" aria-hidden="true" /> Clear all
+        </button>
+      )}
+    </div>
   )
   return (
     <div
@@ -545,37 +558,51 @@ export function LockNotices({ notes, now, onDismiss, onSeen }) {
       aria-label="Notifications"
       className={`flex flex-col items-center gap-2 w-[min(22rem,calc(100vw-2rem))] transition-[opacity,translate,scale] duration-[260ms] ease-in ${leaving ? 'opacity-0 translate-y-2 scale-[0.98]' : ''}`}
     >
+      {head}
       {n.show.length > 0 && (
-        <>
-          <div ref={rows} className="short:hidden relative w-full flex flex-col items-center gap-2">
-            <ul className="w-full flex flex-col gap-2">
-              {n.show.map((i) => (
+        <div ref={rows} className="short:hidden relative w-full">
+          <ul className="w-full flex flex-col gap-2">
+            {n.show.map((i) => {
+              const on = open === i.id
+              return (
                 <Swipe
                   key={i.id}
                   as="li"
                   flipKey={i.id}
                   onGone={() => onDismiss(i.id)}
-                  label="Swipe sideways to dismiss"
-                  className="glass-panel rounded-2xl px-3 py-2.5 flex items-start gap-3 text-left motion-safe:animate-[panel-in_0.35s_cubic-bezier(0.2,0.8,0.2,1)]"
+                  onTap={() => setOpen(on ? null : i.id)}
+                  expanded={on}
+                  label="Tap to read, swipe sideways to dismiss"
+                  // (phones: the open one alone, so the stack never grows into the clock)
+                  className={`glass-panel rounded-2xl px-3 py-2.5 flex items-start gap-3 text-left cursor-pointer motion-safe:animate-[panel-in_0.35s_cubic-bezier(0.2,0.8,0.2,1)] ${open != null && !on ? 'max-sm:hidden' : ''}`}
                 >
                   <NoticeIcon item={i} className="w-8 h-8 text-xs" />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-baseline gap-2 min-w-0">
-                      <span className="min-w-0 truncate text-sm text-white">{i.title}</span>
+                      <span className={`min-w-0 text-sm text-white ${on ? 'wrap-break-word' : 'truncate'}`}>{i.title}</span>
                       <span className="ml-auto shrink-0 text-[10px] font-mono text-lofi-muted">{ago(i.at, t)}</span>
                     </p>
                     {i.source && <p className="text-[10px] font-mono text-lofi-muted truncate">{i.source}</p>}
-                    {n.details && i.body && <p className="mt-0.5 text-xs text-lofi-text/80 line-clamp-2 whitespace-pre-line wrap-break-word">{i.body}</p>}
+                    {(on || n.details) && i.body && (
+                      <p className={`mt-0.5 text-xs text-lofi-text/80 whitespace-pre-line wrap-break-word ${on ? 'max-h-32 sm:max-h-48 overflow-y-auto overscroll-contain' : 'line-clamp-2'}`}>{i.body}</p>
+                    )}
                   </div>
+                  {on && (
+                    <button
+                      type="button"
+                      onClick={() => onDismiss(i.id)}
+                      aria-label="Dismiss"
+                      className="shrink-0 -mr-1 w-7 h-7 rounded-full flex items-center justify-center text-lofi-muted hover:text-white hover:bg-white/10 transition-colors"
+                    >
+                      <i className="fa-solid fa-xmark text-xs" aria-hidden="true" />
+                    </button>
+                  )}
                 </Swipe>
-              ))}
-            </ul>
-            {n.more > 0 && <div data-flip-key="~more">{pill(n.more, true)}</div>}
-          </div>
-          <div className="hidden short:block">{pill(n.total)}</div>
-        </>
+              )
+            })}
+          </ul>
+        </div>
       )}
-      {!n.show.length && pill(n.total)}
     </div>
   )
 }
@@ -583,19 +610,22 @@ export function LockNotices({ notes, now, onDismiss, onSeen }) {
 const reduced = () => motionOff() || matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // A card (or the pill) a finger or the mouse can throw sideways. Which way the press goes is settled in its first 8 px:
-// sideways is ours (the lock's unlock never sees it), up stays the unlock swipe, a tap does nothing. Past a third of
+// sideways is ours, up / down does nothing (the lock screen never takes a press that starts on a notice), a tap is
+// onTap, on its click (not on a button inside: that's the button's own click). Past a third of
 // its width, or flicked, it flies off that way and onGone() runs; less, it springs back. Its flip key comes off before
 // onGone, so the list's glide (useFlip) leaves no fading copy of a card that has already flown away; the rest glide up.
 const SLOP = 8
 const FLY_MS = 200
-function Swipe({ onGone, label, className, children, as: Tag = 'div', flipKey }) {
+function Swipe({ onGone, onTap, expanded, label, className, children, as: Tag = 'div', flipKey }) {
   const el = useRef(null)
-  const g = useRef(null) // the press: { id, x, y, last: [x, t], v, mine }
+  const g = useRef(null) // the press: { id, x, y, last: [x, t], v, mine, still }
+  const tap = useRef(false) // the last press was a tap, not a swipe
   const [dx, setDx] = useState(0)
   const [mode, setMode] = useState('rest') // rest | drag | out
   const down = (e) => {
+    tap.current = false
     if (mode === 'out' || (e.pointerType === 'mouse' && e.button !== 0)) return
-    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, last: [e.clientX, e.timeStamp], v: 0, mine: false }
+    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, last: [e.clientX, e.timeStamp], v: 0, mine: false, still: true }
   }
   const move = (e) => {
     const p = g.current
@@ -603,8 +633,10 @@ function Swipe({ onGone, label, className, children, as: Tag = 'div', flipKey })
     const x = e.clientX - p.x
     const y = e.clientY - p.y
     if (!p.mine) {
-      if (Math.abs(x) < SLOP || Math.abs(x) <= Math.abs(y)) {
-        if (Math.abs(y) >= SLOP) g.current = null // up / down first: the lock screen's
+      if (Math.abs(x) >= SLOP || Math.abs(y) >= SLOP) p.still = false // (moved: not a tap)
+      // sideways enough, even drifting up or down as a thumb does (nothing else here takes an up / down press)
+      if (Math.abs(x) < SLOP || Math.abs(x) * 2 < Math.abs(y)) {
+        if (Math.abs(y) >= 5 * SLOP && Math.abs(x) < SLOP) g.current = null // plainly up / down: not a swipe
         return
       }
       p.mine = true
@@ -621,7 +653,10 @@ function Swipe({ onGone, label, className, children, as: Tag = 'div', flipKey })
     const p = g.current
     if (!p || p.id !== e.pointerId) return
     g.current = null
-    if (!p.mine) return
+    if (!p.mine) {
+      tap.current = p.still // (the click that follows opens it: changing the layout here would move that click elsewhere)
+      return
+    }
     e.stopPropagation()
     const x = e.clientX - p.x
     const w = el.current?.offsetWidth || 300
@@ -641,6 +676,10 @@ function Swipe({ onGone, label, className, children, as: Tag = 'div', flipKey })
       ref={el}
       data-flip-key={flipKey}
       aria-description={label}
+      tabIndex={onTap ? 0 : undefined}
+      aria-expanded={onTap ? Boolean(expanded) : undefined}
+      onKeyDown={onTap ? (e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), onTap()) : undefined}
+      onClick={onTap ? (e) => tap.current && ((tap.current = false), !e.target.closest('button, a') && onTap()) : undefined}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
