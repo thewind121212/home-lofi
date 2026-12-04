@@ -30,6 +30,7 @@ import { HeadIcon } from './head-icon'
 import { JadeIcon, JadeSheet } from './jade'
 import { FocusChip, FocusIcon, FocusSheet, LockFocus, focusShowing, useFocus } from './focus'
 import { QuickPalette, quickActions } from './quick'
+import { BackupBlock } from './backup'
 import { isQuickKey } from '../lib/quick'
 import { LockReminders, RemindersChip, RemindersLine, RemindersPopup, RemindersSheet, remindersShowing, useReminders } from './reminders'
 import { useTimed } from './timed'
@@ -3700,8 +3701,11 @@ function Server({ d, failed, owner }) {
   const tiles = all.map((h, i) => <HostStats key={`${i}:${h.name}`} name={h.name} st={h.st} offline={h.offline} unit={unit} />)
   // the gaming PC (PC_URL, lib/pc.js) under the machines; nothing while its relay doesn't answer
   const pc = d.pc?.reachable && <GamingPc pc={d.pc} unit={unit} owner={owner} />
+  // the nightly backup (BACKUP_URL, lib/backup.js): sizes on the SSD and R2 and their history; "service offline" in red
+  // when backupd doesn't answer (a backup that silently stopped is the thing to notice), nothing while it's not set up
+  const backup = d.backup && <BackupBlock b={d.backup} />
   // the Router fan: the owner's only (it hides itself while FAN_URL is off or the login says no)
-  if (all.length === 1) return <section aria-label="Server" className="z-10 border-t border-white/5 pt-4 flex flex-col gap-3">{tiles}{pc}{owner && <RouterFan />}</section>
+  if (all.length === 1) return <section aria-label="Server" className="z-10 border-t border-white/5 pt-4 flex flex-col gap-3">{tiles}{pc}{backup}{owner && <RouterFan />}</section>
   // 2+ machines: a compact table while the Hub is narrow (the 2xl side column), so Weather still fits below it on a
   // 1080p screen; the tiles once it is wide
   return (
@@ -3709,6 +3713,7 @@ function Server({ d, failed, owner }) {
       <HostTable hosts={all} unit={unit} />
       <div className="hidden @lg:flex flex-col gap-3">{tiles}</div>
       {pc && <div className="mt-3">{pc}</div>}
+      {backup && <div className="mt-3">{backup}</div>}
       {owner && <RouterFan className="mt-3" />}
     </section>
   )

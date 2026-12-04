@@ -42,6 +42,9 @@ services:
       # "Gaming PC". PC_WAKE_TOKEN = the relay's MONI_WAKE_TOKEN: the owner's Wake button (empty = no button)
       PC_URL: ${PC_URL:-http://10.10.0.217:5007}
       PC_WAKE_TOKEN: ${PC_WAKE_TOKEN:-}
+      # the nightly backup on the Server card (SSD + R2 sizes and their history): backupd on this host, which joins
+      # this app's docker network as "backupd", see README "Backup"; empty = no block
+      BACKUP_URL: ${BACKUP_URL:-http://backupd:8098}
       # the Router fan on the Server card (owner-only): fan-control on the Razer (an Arduino on its USB), see README
       # "Router fan". It has no login: only this server talks to it
       FAN_URL: ${FAN_URL:-http://10.10.0.162:8088}

@@ -220,6 +220,7 @@ Change it for your own domain.
 | `NEWS_URL` | empty = off (Coolify: `http://10.10.0.162:8090`) | News and GitHub (everyone reads, the owner refreshes), see [News](#news-everyone-refresh-owner-only) |
 | `REMIND_URL` | empty = off (Coolify: `http://10.10.0.162:8098`) | Reminders with a time, see [Reminders with a time](#reminders-with-a-time-owner-only) |
 | `PC_URL`, `PC_WAKE_TOKEN` | empty = off (Coolify: `PC_URL` = `http://10.10.0.217:5007`) | the gaming PC on the Server card and its Wake / Turn off buttons, see [Gaming PC](#gaming-pc) |
+| `BACKUP_URL` | empty = off (Coolify: `http://backupd:8098`) | the nightly backup on the Server card: SSD / R2 sizes and their history, see [Backup](#backup) |
 | `FAN_URL` | empty = off (Coolify: `http://10.10.0.162:8088`) | the Router fan on the Server card (owner-only), see [Router fan](#router-fan-owner-only) |
 | `JADE_WS_URL`, `JADE_DEVICE_ID` | `ws://10.10.0.162:8004/xiaozhi/v1/`, `home-lofi` | Talk to Jade (owner-only, the sound-wave button on the dock): the server relays each push-to-talk or typed turn (`chat`, aloud or text only; Jade allows it only from `home-lofi` / `iphone-linh`) to Jade's xiaozhi WebSocket, and keeps each turn in `jade_turns` (the sheet's history, lib/jade-store.js; last 2000) (`app/api/private/settings/jade`, lib/jade-relay.js); the browser never reaches Jade's port |
 | `DB_POOL_MAX` | `4` | connections the server keeps to Postgres, all features together (`lib/db.js`). The `home_lofi` role allows 10, and a deploy runs two containers for a moment |
@@ -839,6 +840,30 @@ PC stops reporting. The button only appears once the key is set both in the rela
 | --- | --- | --- |
 | `PC_URL` | empty = off (Coolify: `http://10.10.0.217:5007`) | moni-relay. The host's LAN address: the relay uses host networking (LAN broadcasts don't reach a bridged container) |
 | `PC_WAKE_TOKEN` | empty = no Wake / Turn off button | the relay's `MONI_WAKE_TOKEN` (≥ 16 chars). **Only in Coolify's env**: never in git, a log or a browser |
+
+## Backup
+
+The Server card shows the home server's nightly backup under the gaming PC. Its line: **last 03:00 · 2 min**, with
+the warning / error count (details go to Discord, never to the page), **failed** in red, **late** when the last run
+is over 36 h old, **running…** while one runs, and the next run on the right. Then a row per target:
+
+- **SSD**: the restic repository on the backup SSD, against the disk's size (**not mounted** and dimmed while the disk
+  isn't there).
+- **R2**: the off-site copy on Cloudflare R2, against the 10 GB free tier. The free tier counts every bucket of the
+  account, so the bar's grey part is the other buckets (when backupd may read the account's analytics).
+
+Each row has the repository's size after every run as a line (its own scale: the change is the point; the bar shows the
+size) and the change since the night before under it. Hover for snapshots kept, what the last run added and the span.
+
+The numbers come from **backupd** (`~/Projects/backup` on the host, a Go container): `GET /api/v1/summary` on this app's
+docker network, as `http://backupd:8098` (backupd joins the network, like `power-meter`). `lib/backup.js` asks it at
+most every 30 s for all tabs and gives up after 2 s, so `/api/private` never waits on it; a backupd that doesn't
+answer shows **service offline** in red, since a backup that silently stopped is the thing to notice. Only sizes,
+counts and times reach the browser. Nothing on the page can start or change a backup.
+
+| env | default | |
+| --- | --- | --- |
+| `BACKUP_URL` | empty = off (Coolify: `http://backupd:8098`) | backupd's address on the shared docker network |
 
 ## Router fan (owner-only)
 
