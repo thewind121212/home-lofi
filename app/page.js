@@ -421,6 +421,8 @@ export default function Home() {
   const openNote = (item) => (item?.kind === 'agent' ? openAgents() : openInbox())
   const dismissNote = (id) => (agents.items.some((i) => i.id === id) ? agents.dismiss(id) : hub.dismiss(id))
   const seenNotes = () => (hub.markAllRead(), agents.markAllRead())
+  // the lock's Clear all: the services' inbox emptied (its own Clear all), the agents' unread on the lock dismissed
+  const clearNotes = () => (hub.on && hub.clear(), unreadAll.filter((i) => agents.items.some((a) => a.id === i.id)).forEach((i) => agents.dismiss(i.id)))
   const toastsOn = anyOn && places.toasts
   useEffect(() => {
     if (!toastsOn) hub.clearToasts(), agents.clearToasts() // (what came meanwhile is on the chip / the lock / in the inbox)
@@ -687,7 +689,7 @@ export default function Home() {
       </div>
 
       {softLock && (
-        <LockScreen onUnlock={unlock} set={set} update={update} full={full} screen={<ClockScreen now={now} clock={set.clock} look={lockLook(set)} wx={wx} />} notices={(remDue || (anyOn && places.lock)) && <>{remDue && <LockReminders rm={reminders} />}{anyOn && places.lock && <LockNotices notes={lockNote} now={tNow} onDismiss={dismissNote} onSeen={seenNotes} />}</>}>
+        <LockScreen onUnlock={unlock} set={set} update={update} full={full} screen={<ClockScreen now={now} clock={set.clock} look={lockLook(set)} wx={wx} />} notices={(remDue || (anyOn && places.lock)) && <>{remDue && <LockReminders rm={reminders} />}{anyOn && places.lock && <LockNotices notes={lockNote} now={tNow} onDismiss={dismissNote} onSeen={seenNotes} onClear={clearNotes} />}</>}>
           {(set.lockMusic !== 'hide' || snd.on || focusOn) && (
             <div className="flex flex-col items-center gap-2">
               {set.lockMusic !== 'hide' && <MiniPlayer {...mini} variant="lock" />}
@@ -1158,7 +1160,8 @@ function LockScreen({ onUnlock, set, update, full, screen, notices, children }) 
       <div className="absolute z-30 inset-x-0 bottom-0 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col items-center px-4">
         {/* (empty:hidden: the notifications keep their place mounted while a stack read elsewhere fades out, then
             render nothing) */}
-        {notices && <div className="mb-3 flex flex-col items-center gap-2 empty:hidden">{notices}</div>}
+        {/* (data-noswipe: a press that starts on a notice is never the unlock swipe: sideways clears it, a tap opens it) */}
+        {notices && <div data-noswipe className="mb-3 flex flex-col items-center gap-2 empty:hidden">{notices}</div>}
         {children && (
           <div
             onPointerEnter={() => hover('music', true)}
