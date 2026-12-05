@@ -187,7 +187,7 @@ Everything that is secret or specific to your network lives in two git-ignored f
 | file | what | template |
 | --- | --- | --- |
 | `.env` | `GATE_SECRET`, optional `WEATHER_API_URL`, widget URLs and credentials, settings sync | `.env.example` |
-| `private-services.json` | internal service cards (`name`, `href`, `icon` or `fa`, optional `widget`) | `private-services.example.json` |
+| `private-services.json` | internal service cards (`name`, `href`, `icon` or `fa`, optional `group`, `widget`) | `private-services.example.json` |
 
 Public content (scenes list, public service cards, status checks, sign-in URL) lives in `lib/data.js`.
 Change it for your own domain.
@@ -256,6 +256,7 @@ Add `"widget": "<id>"` to a service in `private-services.json`, then set that wi
 | `homeassistant` | `HA_URL` `HA_TOKEN` (long-lived access token) | entities, lights on, switches on, unavailable |
 | `beszel` | `BESZEL_URL` `BESZEL_USER` `BESZEL_PASS` | systems up / total, down, paused |
 | `memos` | `MEMOS_URL` `MEMOS_TOKEN` | the instance's counts (memos, users, ...) |
+| `zipline` | `ZIPLINE_URL` `ZIPLINE_TOKEN` (avatar menu > Copy token) | your files, storage used, file views, short links |
 | `nocodb` | `NOCODB_URL` `NOCODB_TOKEN` | bases, tables |
 
 Give each widget the least privileged account or token you can, e.g. a read-only user where the service supports it.

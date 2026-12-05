@@ -3,6 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AUTH_URL, DAY_SCENES, DEFAULT_LOC, SCENES, SCENES_URL, SERVICES } from '../lib/data'
+import { filterGroups, groupInternal, tabsFor } from '../lib/services'
 import { privateAnswer, retryIn } from '../lib/private-poll'
 import { useVolume } from './media'
 import { PlayerMini, PlayerPanel, usePlayer } from './player'
@@ -2326,7 +2327,7 @@ function Hub({ status, priv, privFailed, owner }) {
   )
 }
 
-const TABS = ['All', ...SERVICES.map((g) => g.section), 'Internal']
+const PUBLIC_TABS = ['All', ...SERVICES.map((g) => g.section)]
 // each app keeps its accent (its place in the full list, internal apps after the public ones), whichever tab shows it
 const SVC_COUNT = SERVICES.reduce((a, g) => a + g.items.length, 0)
 const SVC_INDEX = new Map(SERVICES.flatMap((g) => g.items).map((s, i) => [s.name + s.href, i]))
@@ -2344,14 +2345,32 @@ function enter(el) {
 }
 // the auth portal, coming back to this page after login
 const signIn = () => `${AUTH_URL}/?rd=${encodeURIComponent(location.href)}`
-const TAB_ICON = { All: 'fa-border-all', Sites: 'fa-globe', Apps: 'fa-cubes', Developer: 'fa-code', Contact: 'fa-address-card', Entertainment: 'fa-gamepad', Internal: 'fa-lock' }
+const TAB_ICON = {
+  All: 'fa-border-all',
+  Sites: 'fa-globe',
+  Apps: 'fa-cubes',
+  Developer: 'fa-code',
+  Contact: 'fa-address-card',
+  Entertainment: 'fa-gamepad',
+  Internal: 'fa-lock',
+  Media: 'fa-film',
+  Network: 'fa-network-wired',
+  Infra: 'fa-server',
+  Infrastructure: 'fa-server',
+  Home: 'fa-house',
+  Data: 'fa-database',
+  Databases: 'fa-database',
+  Tools: 'fa-screwdriver-wrench',
+}
 // Painted-stroke edges: straight on the left, torn on the right (two layers give the rough brush look)
 const BRUSH = 'polygon(0% 6%, 93% 0%, 100% 22%, 95% 44%, 99% 66%, 93% 100%, 1% 94%)'
 const BRUSH_2 = 'polygon(2% 0%, 97% 10%, 92% 34%, 100% 58%, 96% 88%, 88% 96%, 0% 100%)'
 
-// Hosted Applications with a group picker. Internal = /api/private services: shown when unlocked, sign-in prompt when locked.
+// Hosted Applications with a group picker + quick search. Internal services (/api/private) get their own tabs by
+// "group" when unlocked, and collapse into the single locked Internal tab for guests.
 function Services({ priv, privFailed }) {
   const [tab, setTab] = useState('Sites')
+  const [query, setQuery] = useState('')
   // until the page runs, the picked tab isn't known (it's in localStorage): every group is drawn, and the pre-paint
   // stylesheet (lib/skeleton.js) shows only the picked one's, so the first paint already has its height
   const [booted, setBooted] = useState(false)
@@ -2367,17 +2386,34 @@ function Services({ priv, privFailed }) {
   const run = useRef(0) // bumps on every click so a stale sequence stops when a newer one starts
   useEffect(() => {
     const t = load('tab', 'Sites')
-    if (TABS.includes(t)) setTab(t)
+    if (typeof t === 'string' && /^[A-Za-z0-9 &_-]{1,24}$/.test(t)) setTab(t)
     setBooted(true)
   }, [])
+
+  const internalGroups = groupInternal(priv?.services)
+  const tabs = tabsFor(SERVICES, internalGroups)
+  const locked = priv === null
+  const compactTabs = tabs.length > 8
+
+  // once /api/private resolves, keep a saved tab only if it exists in the current tab set (e.g. Media -> Internal when locked,
+  // or legacy Internal -> first internal category when unlocked with grouped services)
+  useEffect(() => {
+    if (priv === undefined || tabs.includes(tab)) return
+    const next = locked ? 'Internal' : internalGroups[0]?.section ?? 'Sites'
+    setTab(next)
+  }, [priv, locked, tab, tabs.join(','), internalGroups[0]?.section])
 
   // GSAP-style timeline with the native Web Animations API (no library):
   // old cards stagger out -> swap -> panel height tweens -> new cards stagger in.
   async function pick(t) {
-    if (t === tab) return
+    const hadQuery = query.trim().length > 0
+    if (t === tab && !hadQuery) return
     save('tab', t)
     const el = box.current
-    if (!el || motionOff()) return setTab(t)
+    if (!el || motionOff()) {
+      setQuery('')
+      return setTab(t)
+    }
     const id = ++run.current
     el.getAnimations({ subtree: true }).forEach((a) => a.cancel())
     const h0 = el.offsetHeight
@@ -2393,7 +2429,10 @@ function Services({ priv, privFailed }) {
       ),
     )
     if (id !== run.current) return
-    flushSync(() => setTab(t))
+    flushSync(() => {
+      setQuery('')
+      setTab(t)
+    })
     el.getAnimations({ subtree: true }).forEach((a) => a.cancel())
     const h1 = el.offsetHeight
     el.style.overflow = 'clip' // only while the height tweens
@@ -2408,7 +2447,6 @@ function Services({ priv, privFailed }) {
     return () => cancelAnimationFrame(f)
   }, [])
 
-  const locked = priv === null
   useEffect(() => {
     if (!locked) return
     const get = () => fetch('/api/internal').then((r) => r.json()).then((l) => Array.isArray(l) && setTeaser(l), () => {})
@@ -2417,11 +2455,15 @@ function Services({ priv, privFailed }) {
     return () => clearInterval(t)
   }, [locked])
 
-  const groups = [...SERVICES, ...(priv?.services?.length ? [{ section: 'Internal', items: priv.services }] : [])]
-  const shown = !booted ? SERVICES : tab === 'All' ? groups : groups.filter((g) => g.section === tab)
+  const groups = [...SERVICES, ...internalGroups]
+  const privIndex = new Map((priv?.services ?? []).map((s, i) => [s.name + s.href, i]))
+  const matched = filterGroups(groups, query)
+  const searching = matched !== null
+  const shown = searching ? matched : !booted ? SERVICES : tab === 'All' ? groups : groups.filter((g) => g.section === tab)
+  const matchCount = searching ? matched.reduce((a, g) => a + g.items.length, 0) : 0
   // the internal apps' place while /api/private is on its way (signed in last time: lib/skeleton.js), then their
   // count for next time
-  const intWait = priv === undefined && !privFailed && (!booted || tab === 'All' || tab === 'Internal')
+  const intWait = priv === undefined && !privFailed && !searching && (!booted || tab === 'All' || !PUBLIC_TABS.includes(tab))
   const intCount = priv?.services?.length
   const intChips = priv?.services?.map((s) => {
     const st = s.stats ?? (s.widget && priv.widgets?.[s.widget])
@@ -2437,58 +2479,67 @@ function Services({ priv, privFailed }) {
   }, [wChips])
   const count = (t) => (t === 'All' ? groups : groups.filter((g) => g.section === t)).reduce((a, g) => a + g.items.length, 0)
   // shared by both tab variants (pills < lg, brush bookmarks >= lg); n = null while Internal is locked
-  const meta = (t) => ({ on: tab === t, icon: t === 'Internal' && !locked ? 'fa-lock-open' : TAB_ICON[t], n: t === 'Internal' && locked ? (teaser?.length ?? null) : count(t) })
+  const meta = (t) => ({
+    on: !searching && tab === t,
+    icon: t === 'Internal' && !locked ? 'fa-lock-open' : (TAB_ICON[t] ?? 'fa-lock-open'),
+    n: t === 'Internal' && locked ? (teaser?.length ?? null) : count(t),
+  })
+  const searchBox = (cls, placeholder) => (
+    <div className={`relative ${cls}`}>
+      <i className="fa-solid fa-magnifying-glass text-[10px] text-lofi-muted/70 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+      <input
+        type="text"
+        role="searchbox"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.stopPropagation()
+            setQuery('')
+          }
+        }}
+        placeholder={placeholder}
+        aria-label="Search hosted applications"
+        className="w-full h-8 pl-7 pr-6 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-white placeholder:text-lofi-muted/60 focus:outline-none focus:border-lofi-primary/50 focus:bg-white/10 transition-colors"
+      />
+      {query && (
+        <button
+          type="button"
+          onClick={() => setQuery('')}
+          aria-label="Clear search"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-lofi-muted hover:text-white transition-colors"
+        >
+          <i className="fa-solid fa-xmark text-[10px]" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
   let n = 0
   return (
-    // lg: tab stack on the panel's right edge; the selected tab sticks out past the border like a bookmark. pr-44 keeps cards clear of it (~1/4 of the panel)
-    <div className="glass-panel rounded-3xl p-6 flex flex-col relative lg:pr-44 lg:min-h-[24rem]">
+    // lg: tab stack (+ search) on the panel's right edge; the selected tab sticks out past the border like a bookmark. pr-44 keeps cards clear of it (~1/4 of the panel)
+    <div className={`glass-panel rounded-3xl p-6 flex flex-col relative lg:pr-44 ${compactTabs ? 'lg:min-h-[32rem]' : 'lg:min-h-[24rem]'}`}>
       <div className="mb-6">
         <h3 className="text-sm font-mono text-lofi-text/80 uppercase tracking-widest flex items-center gap-2">
           <i className="fa-solid fa-server text-xs" aria-hidden="true" /> Hosted Applications
         </h3>
-        <p key={tab} className="mt-2 text-[11px] font-mono text-lofi-muted motion-safe:animate-card-in">
-          <span className="text-lofi-primary">{tab}</span> ·{' '}
-          {tab === 'Internal' && locked ? 'locked' : `${String(count(tab)).padStart(2, '0')} apps`}
+        <p key={searching ? 'search' : tab} className="mt-2 text-[11px] font-mono text-lofi-muted motion-safe:animate-card-in">
+          {searching ? (
+            <>
+              <span className="text-lofi-primary">Search</span> · {String(matchCount).padStart(2, '0')} {matchCount === 1 ? 'app' : 'apps'}
+            </>
+          ) : (
+            <>
+              <span className="text-lofi-primary">{tab}</span> ·{' '}
+              {tab === 'Internal' && locked ? 'locked' : `${String(count(tab)).padStart(2, '0')} apps`}
+            </>
+          )}
         </p>
       </div>
-      {/* < lg: wrapping pills (no hidden horizontal scroll) */}
-      <div role="group" aria-label="Choose a group" className="flex flex-wrap gap-1.5 mb-5 lg:hidden">
-        {TABS.map((t) => {
-          const { on, icon, n } = meta(t)
-          return (
-            <button
-              key={t}
-              type="button"
-              onClick={() => pick(t)}
-              aria-pressed={on}
-              className={`relative isolate h-9 pl-2.5 ${n == null ? 'pr-3' : 'pr-1.5 max-[374px]:pr-3'} rounded-full border flex items-center gap-1.5 font-mono font-bold uppercase text-[10px] tracking-[0.04em] transition-all duration-200 ease-out active:scale-95 ${
-                on ? 'text-lofi-base border-transparent scale-[1.04] shadow-[0_0_16px_color-mix(in_oklab,var(--color-lofi-primary)_45%,transparent)]' : 'text-lofi-muted bg-white/5 border-white/10 hover:text-white hover:border-white/20'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`absolute inset-0 -z-10 rounded-full bg-linear-to-r from-lofi-primary to-lofi-secondary transition-opacity duration-200 ${on ? 'opacity-100' : 'opacity-0'}`}
-              />
-              <i className={`fa-solid ${icon} text-[11px] ${on ? '' : 'text-lofi-primary/80'}`} aria-hidden="true" />
-              {t}
-              {n != null && (
-                <span className={`max-[374px]:hidden min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center text-[9px] tabular-nums ${on ? 'bg-lofi-base/20' : 'bg-white/10 text-lofi-text/80'}`}>
-                  {n}
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </div>
-      {/* lg+: brush-stroke bookmark tabs. The rail runs down the card's right edge and the tabs stick to the top of the
-          screen inside it, so they stay in reach while a long group (All) scrolls the page */}
-      <div className="hidden lg:block absolute top-24 bottom-6 right-0 w-40 z-20 pointer-events-none">
-        <div
-          role="group"
-          aria-label="Choose a group"
-          className="sticky top-8 flex flex-col flex-wrap gap-1.5 pointer-events-auto"
-        >
-          {TABS.map((t) => {
+      {/* < lg: search + wrapping pills (no hidden horizontal scroll) */}
+      <div className="lg:hidden mb-5 flex flex-col gap-3">
+        {searchBox('w-full sm:w-64', 'Search apps…')}
+        <div role="group" aria-label="Choose a group" className="flex flex-wrap gap-1.5">
+          {tabs.map((t) => {
             const { on, icon, n } = meta(t)
             return (
               <button
@@ -2496,34 +2547,73 @@ function Services({ priv, privFailed }) {
                 type="button"
                 onClick={() => pick(t)}
                 aria-pressed={on}
-                className={`group/tab relative isolate -rotate-3 h-8 lg:h-9 pl-2.5 pr-4 lg:pl-3 lg:pr-5 flex items-center gap-2 font-mono font-bold uppercase text-[10px] tracking-[0.08em] transition-all duration-200 ease-out ${
-                  on ? 'text-lofi-base lg:translate-x-4 motion-safe:animate-tilt drop-shadow-[0_4px_10px_color-mix(in_oklab,var(--color-lofi-primary)_35%,transparent)]' : 'text-lofi-muted hover:text-white lg:hover:translate-x-1'
+                className={`relative isolate h-9 pl-2.5 ${n == null ? 'pr-3' : 'pr-1.5 max-[374px]:pr-3'} rounded-full border flex items-center gap-1.5 font-mono font-bold uppercase text-[10px] tracking-[0.04em] transition-all duration-200 ease-out active:scale-95 ${
+                  on ? 'text-lofi-base border-transparent scale-[1.04] shadow-[0_0_16px_color-mix(in_oklab,var(--color-lofi-primary)_45%,transparent)]' : 'text-lofi-muted bg-white/5 border-white/10 hover:text-white hover:border-white/20'
                 }`}
               >
-                {on ? (
-                  <>
-                    {/* back stroke: offset, highlight-tinted; front stroke: primary -> secondary */}
-                    <span aria-hidden="true" className="absolute inset-0 -z-10 translate-x-1 translate-y-1 bg-lofi-highlight/70 origin-left motion-safe:animate-brush" style={{ clipPath: BRUSH_2 }} />
-                    <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-lofi-primary to-lofi-secondary origin-left motion-safe:animate-brush" style={{ clipPath: BRUSH }} />
-                  </>
-                ) : (
-                  <span aria-hidden="true" className="absolute inset-0 -z-10 bg-white/5 opacity-0 group-hover/tab:opacity-100 transition-opacity" style={{ clipPath: BRUSH }} />
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-0 -z-10 rounded-full bg-linear-to-r from-lofi-primary to-lofi-secondary transition-opacity duration-200 ${on ? 'opacity-100' : 'opacity-0'}`}
+                />
+                <i className={`fa-solid ${icon} text-[11px] ${on ? '' : 'text-lofi-primary/80'}`} aria-hidden="true" />
+                {t}
+                {n != null && (
+                  <span className={`max-[374px]:hidden min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center text-[9px] tabular-nums ${on ? 'bg-lofi-base/20' : 'bg-white/10 text-lofi-text/80'}`}>
+                    {n}
+                  </span>
                 )}
-                <i className={`fa-solid ${icon} w-3.5 text-center ${on ? '' : 'text-lofi-primary/70 group-hover/tab:text-lofi-primary'}`} aria-hidden="true" />
-                <span className="truncate">{t}</span>
-                <span className={`ml-auto pl-1.5 text-[9px] tabular-nums ${on ? 'opacity-70' : 'opacity-50'} hidden lg:inline`}>
-                  {n == null ? '--' : String(n).padStart(2, '0')}
-                </span>
               </button>
             )
           })}
+        </div>
+      </div>
+      {/* lg+: search + brush-stroke bookmark tabs in the same right-hand rail. Both stick to the top of the screen
+          inside it, so they stay in reach while a long group (All) scrolls the page */}
+      <div className="hidden lg:block absolute top-6 bottom-6 right-0 w-40 z-20 pointer-events-none">
+        <div className="sticky top-6 flex flex-col pointer-events-auto">
+          {searchBox('ml-2 mr-3 mb-3', 'Search…')}
+          <div role="group" aria-label="Choose a group" className={`flex flex-col flex-wrap ${compactTabs ? 'gap-1' : 'gap-1.5'}`}>
+            {tabs.map((t, idx) => {
+              const { on, icon, n } = meta(t)
+              return (
+                <Fragment key={t}>
+                  {idx === PUBLIC_TABS.length && (
+                    <span aria-hidden="true" className="my-1 ml-3 mr-5 border-t border-white/10" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => pick(t)}
+                    aria-pressed={on}
+                    className={`group/tab relative isolate -rotate-3 ${compactTabs ? 'h-8' : 'h-8 lg:h-9'} pl-2.5 pr-4 lg:pl-3 lg:pr-5 flex items-center gap-2 font-mono font-bold uppercase text-[10px] tracking-[0.08em] transition-all duration-200 ease-out ${
+                      on ? 'text-lofi-base lg:translate-x-4 motion-safe:animate-tilt drop-shadow-[0_4px_10px_color-mix(in_oklab,var(--color-lofi-primary)_35%,transparent)]' : 'text-lofi-muted hover:text-white lg:hover:translate-x-1'
+                    }`}
+                  >
+                    {on ? (
+                      <>
+                        {/* back stroke: offset, highlight-tinted; front stroke: primary -> secondary */}
+                        <span aria-hidden="true" className="absolute inset-0 -z-10 translate-x-1 translate-y-1 bg-lofi-highlight/70 origin-left motion-safe:animate-brush" style={{ clipPath: BRUSH_2 }} />
+                        <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-lofi-primary to-lofi-secondary origin-left motion-safe:animate-brush" style={{ clipPath: BRUSH }} />
+                      </>
+                    ) : (
+                      <span aria-hidden="true" className="absolute inset-0 -z-10 bg-white/5 opacity-0 group-hover/tab:opacity-100 transition-opacity" style={{ clipPath: BRUSH }} />
+                    )}
+                    <i className={`fa-solid ${icon} w-3.5 text-center ${on ? '' : 'text-lofi-primary/70 group-hover/tab:text-lofi-primary'}`} aria-hidden="true" />
+                    <span className="truncate">{t}</span>
+                    <span className={`ml-auto pl-1.5 text-[9px] tabular-nums ${on ? 'opacity-70' : 'opacity-50'} hidden lg:inline`}>
+                      {n == null ? '--' : String(n).padStart(2, '0')}
+                    </span>
+                  </button>
+                </Fragment>
+              )
+            })}
+          </div>
         </div>
       </div>
       {/* (a gap, not space-y: the boot's hidden groups would still leave their margins) */}
       <div ref={box} className={`flex flex-col gap-6 ${booted ? '' : 'svc-boot'}`}>
         {shown.map(({ section, items }) => (
           <section key={section} data-sk-grp={booted ? undefined : section}>
-            {(tab === 'All' || !booted) && (
+            {(searching || tab === 'All' || !booted) && (
               <h4 data-anim data-sk-head={booted ? undefined : ''} className="text-[10px] font-mono text-lofi-text/80 uppercase tracking-widest mb-3">{section}</h4>
             )}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -2531,7 +2621,7 @@ function Services({ priv, privFailed }) {
                 <ServiceCard
                   key={s.name + s.href}
                   s={s}
-                  accent={accentOf(s, i)}
+                  accent={accentOf(s, privIndex.get(s.name + s.href) ?? i)}
                   live={s.live ?? (s.status && health?.[s.status])}
                   wait={Boolean(s.status && !s.live && health === null)}
                   chipsWait={Boolean(s.widget && priv === undefined && !privFailed)}
@@ -2541,6 +2631,18 @@ function Services({ priv, privFailed }) {
             </div>
           </section>
         ))}
+        {searching && shown.length === 0 && (
+          <div className="text-center py-10 flex flex-col items-center gap-3">
+            <p className="text-xs font-mono text-lofi-muted">No apps matching &ldquo;{query.trim()}&rdquo;.</p>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="text-[11px] font-mono text-lofi-primary bg-lofi-primary/10 hover:bg-lofi-primary/20 px-3.5 py-1.5 rounded-full border border-lofi-primary/20 transition-colors"
+            >
+              Clear search
+            </button>
+          </div>
+        )}
         {intWait && (
           <section className="sk-priv sk-int-grp" data-sk-grp={booted ? undefined : 'Internal'} aria-busy="true">
             <span className="sr-only">Loading internal apps…</span>
@@ -2552,7 +2654,7 @@ function Services({ priv, privFailed }) {
             </div>
           </section>
         )}
-        {tab === 'Internal' && locked && (
+        {!searching && tab === 'Internal' && locked && (
           <>
             <div data-anim className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-lofi-base/40 border border-white/5 px-4 py-3">
               <p className="text-xs font-mono text-lofi-muted flex items-center gap-2.5 min-w-0">
@@ -2574,7 +2676,7 @@ function Services({ priv, privFailed }) {
             </div>
           </>
         )}
-        {tab === 'Internal' && priv?.services?.length === 0 && <p className="text-sm text-lofi-muted text-center py-12">No internal apps configured.</p>}
+        {!searching && tab === 'Internal' && priv?.services?.length === 0 && <p className="text-sm text-lofi-muted text-center py-12">No internal apps configured.</p>}
       </div>
     </div>
   )
