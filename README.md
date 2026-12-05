@@ -206,7 +206,7 @@ Change it for your own domain.
 | `NEWS_URL` | empty = off (Coolify: `http://10.10.0.162:8090`) | News and GitHub (everyone reads, the owner refreshes), see [News](#news-everyone-refresh-owner-only) |
 | `REMIND_URL` | empty = off (Coolify: `http://10.10.0.162:8098`) | Reminders with a time, see [Reminders with a time](#reminders-with-a-time-owner-only) |
 | `PC_URL`, `PC_WAKE_TOKEN` | empty = off (Coolify: `PC_URL` = `http://10.10.0.217:5007`) | the gaming PC on the Server card and its Wake / Turn off buttons, see [Gaming PC](#gaming-pc) |
-| `BACKUP_URL` | empty = off (Coolify: `http://backupd:8098`) | the nightly backup on the Server card: SSD / R2 sizes and their history, see [Backup](#backup) |
+| `BACKUP_URL`, `BACKUP_HOSTS` | empty = off (Coolify: `http://backupd:8098`) | the nightly backup on the Server card (single or multiple backupd hosts): SSD / R2 sizes and their history, see [Backup](#backup) |
 | `FAN_URL` | empty = off (Coolify: `http://10.10.0.162:8088`) | the Router fan on the Server card (owner-only), see [Router fan](#router-fan-owner-only) |
 | `JADE_WS_URL`, `JADE_DEVICE_ID` | `ws://10.10.0.162:8004/xiaozhi/v1/`, `home-lofi` | Talk to Jade (owner-only, the sound-wave button on the dock): the server relays each push-to-talk or typed turn (`chat`, aloud or text only; Jade allows it only from `home-lofi` / `iphone-linh`) to Jade's xiaozhi WebSocket, and keeps each turn in `jade_turns` (the sheet's history, lib/jade-store.js; last 2000) (`app/api/private/settings/jade`, lib/jade-relay.js); the browser never reaches Jade's port |
 | `DB_POOL_MAX` | `4` | connections the server keeps to Postgres, all features together (`lib/db.js`). The `home_lofi` role allows 10, and a deploy runs two containers for a moment |
@@ -854,6 +854,7 @@ counts and times reach the browser. Nothing on the page can start or change a ba
 | env | default | |
 | --- | --- | --- |
 | `BACKUP_URL` | empty = off (Coolify: `http://backupd:8098`) | backupd's address on the shared docker network |
+| `BACKUP_HOSTS` | empty | optional JSON list `[{"name":"razer","url":"http://10.10.0.162:8099"}]` of extra backupd hosts |
 
 ## Router fan (owner-only)
 
