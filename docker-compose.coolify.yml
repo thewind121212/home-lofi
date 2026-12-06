@@ -99,6 +99,20 @@ services:
       ZIPLINE_TOKEN: ${ZIPLINE_TOKEN:-}
       NOCODB_URL: ${NOCODB_URL:-}
       NOCODB_TOKEN: ${NOCODB_TOKEN:-}
+      SCRUTINY_URL: ${SCRUTINY_URL:-}
+      OPENCLAW_URL: ${OPENCLAW_URL:-}
+      OPENCLAW_TOKEN: ${OPENCLAW_TOKEN:-}
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
+      HOLYARRS_URL: ${HOLYARRS_URL:-}
+      HOLYARRS_API_KEY: ${HOLYARRS_API_KEY:-}
+      QBT_URL: ${QBT_URL:-}
+      QBT_USER: ${QBT_USER:-}
+      QBT_PASS: ${QBT_PASS:-}
+      PROWLARR_URL: ${PROWLARR_URL:-}
+      PROWLARR_API_KEY: ${PROWLARR_API_KEY:-}
+      MAIL_URL: ${MAIL_URL:-}
+      MAIL_PASS: ${MAIL_PASS:-}
     volumes:
       - type: bind
         source: ./private-services.json

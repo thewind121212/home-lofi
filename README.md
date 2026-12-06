@@ -256,8 +256,16 @@ Add `"widget": "<id>"` to a service in `private-services.json`, then set that wi
 | `homeassistant` | `HA_URL` `HA_TOKEN` (long-lived access token) | entities, lights on, switches on, unavailable |
 | `beszel` | `BESZEL_URL` `BESZEL_USER` `BESZEL_PASS` | systems up / total, down, paused |
 | `memos` | `MEMOS_URL` `MEMOS_TOKEN` | the instance's counts (memos, users, ...) |
-| `zipline` | `ZIPLINE_URL` `ZIPLINE_TOKEN` (avatar menu > Copy token) | your files, storage used, file views, short links |
-| `nocodb` | `NOCODB_URL` `NOCODB_TOKEN` | bases, tables |
+| `zipline` | `ZIPLINE_URL` `ZIPLINE_TOKEN` (avatar menu > Copy token) | your files, storage used, file views, short links (or health without token) |
+| `nocodb` | `NOCODB_URL` `NOCODB_TOKEN` | bases, tables (or status + uptime without token) |
+| `scrutiny` | `SCRUTINY_URL` | healthy drives, max temperature, total capacity |
+| `backup` | `PILOUP_URL` | healthy hosts, snapshots, R2 / active storage |
+| `openclaw` | `OPENCLAW_URL` (`OPENCLAW_TOKEN` optional) | gateway readiness, uptime, failing checks |
+| `jellyfin` | `JELLYFIN_URL` (`JELLYFIN_API_KEY` optional) | movies, series, active streams (or status + version without key) |
+| `holyarrs` | `HOLYARRS_URL` (`HOLYARRS_API_KEY` optional) | titles, files, on-disk size (or `/healthz` status without key) |
+| `qbittorrent` | `QBT_URL` (`QBT_USER` `QBT_PASS` optional) | torrents, download / upload speed |
+| `prowlarr` | `PROWLARR_URL` (`PROWLARR_API_KEY` optional) | enabled / total indexers, queries, grabs (or `/ping` status without key) |
+| `mail` | `MAIL_URL` (`imaps://...` or Rspamd / webmail; `MAIL_PASS` optional) | unread + inbox (IMAP), scanned / spam / ham (Rspamd), or webmail readiness |
 
 Give each widget the least privileged account or token you can, e.g. a read-only user where the service supports it.
 
