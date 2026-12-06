@@ -3049,10 +3049,10 @@ function ServiceCard({ s, accent, live, stats, wait = false, chipsWait = false }
         <div className="sk-priv z-10 w-full" data-sk-w={s.widget} aria-hidden="true"><SkChips /></div>
       )}
       {/* live widget numbers (internal services only, from /api/private) */}
-      {Array.isArray(stats) && (
+      {Array.isArray(stats) && stats.length > 0 && (
         <dl className="z-10 w-full grid grid-cols-1 @[9rem]:grid-cols-2 gap-1.5">
-          {stats.map(([label, value]) => (
-            <div key={label} title={`${label}: ${value}`} className="bg-lofi-base/60 border border-white/5 rounded-lg px-1.5 py-1 min-w-0 @[9rem]:odd:last:col-span-2">
+          {stats.filter((row) => Array.isArray(row) && row.length >= 2).map(([label, value]) => (
+            <div key={label} title={`${label}: ${value ?? '--'}`} className="bg-lofi-base/60 border border-white/5 rounded-lg px-1.5 py-1 min-w-0 @[9rem]:odd:last:col-span-2">
               <dt className="text-[9px] font-mono uppercase text-lofi-muted truncate">{label}</dt>
               <dd className="text-xs font-medium text-white tabular-nums truncate">{compact(value)}</dd>
             </div>
@@ -3095,7 +3095,10 @@ function SkChips() {
 
 // "154,780" -> "154.8K" (exact value stays in the chip's title)
 const COMPACT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const compact = (v) => (/^\d{1,3}(,\d{3})+$/.test(v) && Number(v.replace(/,/g, '')) >= 10_000 ? COMPACT.format(Number(v.replace(/,/g, ''))) : v)
+const compact = (v) => {
+  const s = String(v ?? '--')
+  return /^\d{1,3}(,\d{3})+$/.test(s) && Number(s.replace(/,/g, '')) >= 10_000 ? COMPACT.format(Number(s.replace(/,/g, ''))) : s
+}
 
 const GB = 2 ** 30
 const pctOf = (x) => (x?.total ? Math.round((x.used / x.total) * 100) : null)
