@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 
 const { SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret } = process.env
 const REDIRECT = 'http://127.0.0.1:8888/callback' // must match the app's Redirect URI exactly
-const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state'
+const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state user-read-recently-played'
 if (!id || !secret) {
   console.error('Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET first.')
   process.exit(1)
