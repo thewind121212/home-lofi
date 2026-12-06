@@ -3295,6 +3295,19 @@ function SpVolume({ v }) {
   )
 }
 
+// relative age for the Spotify "Last played" kicker ('just now' | '12m ago' | '3h ago' | '2d ago')
+function playedAgo(iso) {
+  if (!iso) return ''
+  const ms = Date.now() - Date.parse(iso)
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  const m = Math.floor(ms / 60_000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m}m ago`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h ago`
+  return `${Math.floor(h / 24)}d ago`
+}
+
 // ctl: the page's Spotify control (useSpotifyControl), shared with Ambient's bar, the lock screen and Quick actions
 function SpotifyPanel({ sp, owner, wasOwner, ctl }) {
   const [, tick] = useState(0) // every second while playing, for the progress (this panel only)
@@ -3304,7 +3317,7 @@ function SpotifyPanel({ sp, owner, wasOwner, ctl }) {
     return () => clearInterval(t)
   }, [sp?.playing])
   const vol = useSpotifyVolume(Boolean(owner && sp?.enabled && sp.track))
-  const [song, setSong] = useState(null) // the song card: { now: true } (the one playing) or an Up next track
+  const [song, setSong] = useState(null) // the song card: { now: true } (the one playing) or an Up next / Last played track
   // first answer on its way: the now-playing row's shape (the card's height is fixed, this is just its look)
   if (sp === undefined) {
     return (
@@ -3319,7 +3332,72 @@ function SpotifyPanel({ sp, owner, wasOwner, ctl }) {
       </div>
     )
   }
-  if (!sp.enabled || !sp.track) return <SpotifyResting owner={owner} ctl={ctl} />
+  if (!sp.enabled || (!sp.track && !sp.lastPlayed)) return <SpotifyResting owner={owner} ctl={ctl} />
+  // Nothing currently playing, but we know the last song played on Spotify
+  if (!sp.track && sp.lastPlayed) {
+    const lp = sp.lastPlayed
+    const lpArtists = (lp.artists ?? []).join(', ')
+    const ago = playedAgo(lp.playedAt)
+    return (
+      <>
+        {lp.art && <div className="absolute inset-0 -z-10 bg-cover bg-center scale-125 blur-2xl opacity-20" style={{ backgroundImage: `url(${lp.art})` }} aria-hidden="true" />}
+        <div className="flex items-center gap-4 mb-3">
+          <button
+            type="button"
+            data-song-open
+            onClick={() => setSong({ ...lp, last: true })}
+            aria-haspopup="dialog"
+            aria-label={`Last played on Spotify: ${lp.track} by ${lpArtists}. Details`}
+            className="relative shrink-0 w-20 h-20 rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 transition-transform duration-300 hover:scale-105"
+          >
+            {lp.art ? (
+              <img src={lp.art} alt="" width={80} height={80} className="w-full h-full object-cover grayscale-[35%] opacity-85" />
+            ) : (
+              <span className="w-full h-full bg-lofi-surface flex items-center justify-center text-lofi-muted">
+                <i className="fa-brands fa-spotify text-2xl text-[#1db954]/60" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-widest text-lofi-muted mb-1">
+              <i className="fa-brands fa-spotify text-[10px] text-[#1db954]/80 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Last played{ago ? ` · ${ago}` : ''}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => setSong({ ...lp, last: true })}
+              aria-haspopup="dialog"
+              title={lp.album ?? undefined}
+              className="block max-w-full text-left text-base font-medium text-white truncate hover:text-[#1db954] transition-colors"
+            >
+              {lp.track}
+            </button>
+            <p className="text-xs text-lofi-muted truncate">{lpArtists}</p>
+          </div>
+        </div>
+        <div className="mt-auto pt-2 flex flex-col items-center gap-2">
+          {owner && (
+            <SpBtn big label="Resume on Spotify" icon="fa-play ml-0.5" onClick={() => ctl.act('play')} busy={ctl.busy === 'play'} />
+          )}
+          {!owner && wasOwner && <SignInToControl />}
+          {ctl.err && <p className="text-[10px] font-mono text-red-400 text-center" role="status">{ctl.err}</p>}
+          {lp.url && (
+            <a
+              href={lp.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[11px] font-mono text-lofi-muted hover:text-[#1db954] transition-colors"
+            >
+              <i className="fa-brands fa-spotify text-xs" aria-hidden="true" /> Open on Spotify
+            </a>
+          )}
+        </div>
+        {song && <SongSheet t={song} kicker={ago ? `Last played · ${ago}` : 'Last played'} eq={false} onClosed={() => setSong(null)} />}
+      </>
+    )
+  }
   const artists = sp.artists.join(', ')
   const pos = Math.min(sp.durationMs || 0, sp.progressMs + (sp.ageMs ?? 0) + (sp.playing ? Math.max(0, Date.now() - sp.seen) : 0))
   const next = (sp.upNext ?? []).slice(0, owner ? 2 : 3)
