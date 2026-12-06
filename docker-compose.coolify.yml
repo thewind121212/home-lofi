@@ -42,10 +42,10 @@ services:
       # "Gaming PC". PC_WAKE_TOKEN = the relay's MONI_WAKE_TOKEN: the owner's Wake button (empty = no button)
       PC_URL: ${PC_URL:-http://10.10.0.217:5007}
       PC_WAKE_TOKEN: ${PC_WAKE_TOKEN:-}
-      # the nightly backup on the Server card (SSD + R2 sizes and their history): backupd on this host, which joins
-      # this app's docker network as "backupd", see README "Backup"; empty = no block
+      # the nightly backup on the Server card (SSD + R2 + Google Drive across all hosts): piloup on this host's docker network
+      PILOUP_URL: ${PILOUP_URL:-http://piloup:8099}
+      # legacy backupd fallback (used only when PILOUP_URL is unset)
       BACKUP_URL: ${BACKUP_URL:-http://backupd:8098}
-      # extra backupd hosts (JSON list [{"name","url"}], e.g. Razer): combined on the Server card + per-host in the sheet
       BACKUP_HOSTS: ${BACKUP_HOSTS:-}
       # the Router fan on the Server card (owner-only): fan-control on the Razer (an Arduino on its USB), see README
       # "Router fan". It has no login: only this server talks to it

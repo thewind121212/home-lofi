@@ -243,7 +243,7 @@ function Target({ t, now, bar = 'bg-lofi-primary', lineColor = 'text-lofi-primar
     : null
   const other = !shared && t.account != null && t.used != null && t.account > t.used ? t.account - t.used : null
   const facts = [
-    t.lastAt && `${t.snapshots} snapshot${t.snapshots === 1 ? '' : 's'} kept`,
+    t.lastAt && t.snapshots > 0 && `${t.snapshots} snapshot${t.snapshots === 1 ? '' : 's'} kept`,
     t.lastAt && `last ${when(t.lastAt, now)} added ${size(t.added)} (covers ${size(t.scanned)})`,
     other != null && `other buckets ${size(other)}`,
     !shared && t.free != null && `${size(t.free)} free`,
