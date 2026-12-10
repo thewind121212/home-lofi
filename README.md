@@ -236,7 +236,8 @@ it's added to ⚡ and the tooltip shows it as estimated.
 
 Add `"widget": "<id>"` to a service in `private-services.json`, then set that widget's variables in `.env`.
 - A widget is enabled when its `*_URL` is set.
-- The server polls each upstream at most every 30 s.
+- Each card asks for its own stats (`/api/private/card`), fresh, only while it is on screen: live numbers every 30 s,
+  slow counts every 15 min. At most 3 upstream calls run at once.
 - If one fails, its card shows no stats; nothing else breaks.
 
 | widget id | env | shows |
@@ -261,6 +262,7 @@ Add `"widget": "<id>"` to a service in `private-services.json`, then set that wi
 | `scrutiny` | `SCRUTINY_URL` | healthy drives, max temperature, total capacity |
 | `backup` | `PILOUP_URL` | healthy hosts, snapshots, R2 / active storage |
 | `openclaw` | `OPENCLAW_URL` (`OPENCLAW_TOKEN` optional) | gateway readiness, uptime, failing checks |
+| `aureole` | `AUREOLE_METRICS_URL` (the Prometheus that Aureole's metrics are pushed into, e.g. `http://prometheus:9090`) | viewers watching, transcodes running / max, GPU (asleep / %) |
 | `jellyfin` | `JELLYFIN_URL` (`JELLYFIN_API_KEY` optional) | movies, series, active streams (or status + version without key) |
 | `holyarrs` | `HOLYARRS_URL` (`HOLYARRS_API_KEY` optional) | titles, files, on-disk size (or `/healthz` status without key) |
 | `qbittorrent` | `QBT_URL` (`QBT_USER` `QBT_PASS` optional) | torrents, download / upload speed |
