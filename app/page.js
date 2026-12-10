@@ -4013,8 +4013,8 @@ function HostStats({ name, st, offline, unit, skel = false, i }) {
 
 // The gaming PC: its Moni telemetry (github.com/thewind121212/moni) through moni-relay on this host (lib/pc.js). On:
 // up / fan line, then CPU, RAM, GPU, Power tiles (CPU / GPU temperature in the tile's label, like "RAM 60%"), and Turn
-// off for the owner (a second click within a few seconds confirms; Windows shuts down at once). Off: just the line, red
-// "offline · last seen" (no tiles: old numbers would only push the card down), and Wake (Wake-on-LAN) for the owner;
+// off for the owner (a second click within a few seconds confirms; Windows shuts down at once). Off: just the line, a quiet
+// "off · last seen" (it isn't meant to run 24/7, so off is normal, not an error; no tiles: old numbers would only push the card down), and Wake (Wake-on-LAN) for the owner;
 // anyone else gets "Sign in to wake". Both go through
 // /api/private/settings, which always asks for the login, even on the LAN where these numbers are open.
 function GamingPc({ pc, unit, owner }) {
@@ -4118,7 +4118,7 @@ function GamingPc({ pc, unit, owner }) {
             <span className="text-amber-300" role="status">waking…</span>
           ) : (
             <span>
-              <span className="text-red-400">offline</span>
+              <span>off</span>
               {pc.lastSeen && pc.lastSeen !== 'never' && ` · last seen ${pc.lastSeen}`}
             </span>
           )}
