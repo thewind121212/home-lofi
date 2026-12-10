@@ -34,8 +34,9 @@ import { BackupBlock } from './backup'
 import { isQuickKey } from '../lib/quick'
 import { LockReminders, RemindersChip, RemindersLine, RemindersPopup, RemindersSheet, remindersShowing, useReminders } from './reminders'
 import { useTimed } from './timed'
-import { Bone, rememberShape } from './skeleton'
+import { Bone, rememberChips, rememberShape, rememberedChips } from './skeleton'
 import { SK_MAX } from '../lib/skeleton'
+import { useLazyCard } from './lazy-card'
 import { ambientNote, lockNotes, notifyPlaces } from '../lib/notify'
 
 const ACCENTS = ['text-lofi-primary', 'text-blue-400', 'text-lofi-secondary', 'text-lofi-highlight', 'text-purple-400', 'text-emerald-400']
@@ -2465,18 +2466,14 @@ function Services({ priv, privFailed }) {
   // count for next time
   const intWait = priv === undefined && !privFailed && !searching && (!booted || tab === 'All' || !PUBLIC_TABS.includes(tab))
   const intCount = priv?.services?.length
-  const intChips = priv?.services?.map((s) => {
-    const st = s.stats ?? (s.widget && priv.widgets?.[s.widget])
-    return Array.isArray(st) ? Math.min(st.length, SK_MAX.chips) : 0
-  }).slice(0, SK_MAX.internal).join()
-  // (and the public apps' chips from /api/private, by widget)
-  const wChips = priv ? JSON.stringify(Object.fromEntries(SERVICES.flatMap((g) => g.items).filter((x) => x.widget).map((x) => [x.widget, Math.min(priv.widgets?.[x.widget]?.length ?? 0, SK_MAX.chips)]))) : ''
+  // each internal card's chip count for that skeleton: as many as its widget showed (each card remembers its own as
+  // its answer lands, ServiceTile), 3 when not known yet, none without a widget
+  const intWidgets = priv?.services?.slice(0, SK_MAX.internal).map((s) => s.widget ?? '').join()
   useEffect(() => {
-    if (intCount != null) rememberShape({ internal: intCount, intChips: intChips ? intChips.split(',').map(Number) : [] })
-  }, [intCount, intChips])
-  useEffect(() => {
-    if (wChips) rememberShape({ wChips: JSON.parse(wChips) })
-  }, [wChips])
+    if (intCount == null) return
+    const known = rememberedChips()
+    rememberShape({ internal: intCount, intChips: intWidgets ? intWidgets.split(',').map((w) => (w ? (known[w] ?? 3) : 0)) : [] })
+  }, [intCount, intWidgets])
   const count = (t) => (t === 'All' ? groups : groups.filter((g) => g.section === t)).reduce((a, g) => a + g.items.length, 0)
   // shared by both tab variants (pills < lg, brush bookmarks >= lg); n = null while Internal is locked
   const meta = (t) => ({
@@ -2611,21 +2608,21 @@ function Services({ priv, privFailed }) {
       </div>
       {/* (a gap, not space-y: the boot's hidden groups would still leave their margins) */}
       <div ref={box} className={`flex flex-col gap-6 ${booted ? '' : 'svc-boot'}`}>
-        {shown.map(({ section, items }) => (
+        {shown.map(({ section, items, priv: internal }) => (
           <section key={section} data-sk-grp={booted ? undefined : section}>
             {(searching || tab === 'All' || !booted) && (
               <h4 data-anim data-sk-head={booted ? undefined : ''} className="text-[10px] font-mono text-lofi-text/80 uppercase tracking-widest mb-3">{section}</h4>
             )}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-4">
               {items.map((s, i) => (
-                <ServiceCard
+                <ServiceTile
                   key={s.name + s.href}
                   s={s}
+                  internal={Boolean(internal)}
+                  signedIn={Boolean(priv)}
                   accent={accentOf(s, privIndex.get(s.name + s.href) ?? i)}
-                  live={s.live ?? (s.status && health?.[s.status])}
-                  wait={Boolean(s.status && !s.live && health === null)}
-                  chipsWait={Boolean(s.widget && priv === undefined && !privFailed)}
-                  stats={s.stats ?? (s.widget && priv?.widgets?.[s.widget])}
+                  health={health}
+                  chipsPre={Boolean(s.widget && priv === undefined && !privFailed)}
                 />
               ))}
             </div>
@@ -3003,12 +3000,40 @@ function SteamCard({ d }) {
 // card decorations by `deco` key (lib/data.js / private-services.json)
 const DECOR = { vault: Secret, graph: Graph, shell: Shell, steam: SteamStatus }
 
+// A Hosted apps card with its lazy data (app/lazy-card.js): an internal card asks for its up/down and chips, a public
+// card with a widget (Nextcloud, n8n) for its chips once signed in (its up/down stays /api/status's). Only on screen.
+const LIVE_STATS = ['live', 'stats'], LIVE_ONLY = ['live'], STATS_ONLY = ['stats'], NOTHING = []
+function ServiceTile({ s, internal, signedIn, accent, health, chipsPre }) {
+  const parts = internal ? (s.widget ? LIVE_STATS : LIVE_ONLY) : s.widget && signedIn ? STATS_ONLY : NOTHING
+  const url = internal ? `/api/private/card?name=${encodeURIComponent(s.name)}` : `/api/private/card?widget=${encodeURIComponent(s.widget ?? '')}`
+  const c = useLazyCard(internal ? `n:${s.name}` : `w:${s.widget}`, url, parts, parts.length > 0)
+  const chips = Array.isArray(c.stats) ? Math.min(c.stats.length, SK_MAX.chips) : null
+  useEffect(() => {
+    if (s.widget && chips != null) rememberChips(s.widget, chips)
+  }, [s.widget, chips])
+  return (
+    <ServiceCard
+      cardRef={c.ref}
+      s={s}
+      accent={accent}
+      live={internal ? c.live : s.status && health?.[s.status]}
+      wait={internal ? c.waitLive : Boolean(s.status && health === null)}
+      chipsWait={chipsPre}
+      chipsLoading={c.waitStats}
+      stats={c.stats}
+    />
+  )
+}
+
 // wait: its live status is on its way (a stand-in line keeps its place)
-// chipsWait: its stat chips (from /api/private) are on their way: stand-ins, for the owner (lib/skeleton.js)
-function ServiceCard({ s, accent, live, stats, wait = false, chipsWait = false }) {
+// chipsWait: its stat chips are on their way while /api/private loads: stand-ins, for the owner (lib/skeleton.js)
+// chipsLoading: the card's own ask for its chips is on its way (app/lazy-card.js): stand-ins
+// cardRef: the card's element (the lazy ask starts when it comes on screen)
+function ServiceCard({ s, accent, live, stats, wait = false, chipsWait = false, chipsLoading = false, cardRef }) {
   const Deco = DECOR[s.deco]
   return (
     <a
+      ref={cardRef}
       href={s.href}
       {...(s.href === '#' ? { onClick: (e) => e.preventDefault() } : { target: '_blank', rel: 'noopener noreferrer' })}
       data-anim
@@ -3045,10 +3070,12 @@ function ServiceCard({ s, accent, live, stats, wait = false, chipsWait = false }
         )}
       </div>
       {Deco && <Deco />}
-      {chipsWait && !Array.isArray(stats) && (
-        <div className="sk-priv z-10 w-full" data-sk-w={s.widget} aria-hidden="true"><SkChips /></div>
+      {chipsLoading && !Array.isArray(stats) ? (
+        <div className="z-10 w-full" data-sk-w={s.widget} aria-hidden="true"><SkChips /></div>
+      ) : (
+        chipsWait && !Array.isArray(stats) && <div className="sk-priv z-10 w-full" data-sk-w={s.widget} aria-hidden="true"><SkChips /></div>
       )}
-      {/* live widget numbers (internal services only, from /api/private) */}
+      {/* live widget numbers (from /api/private/card, signed in) */}
       {Array.isArray(stats) && stats.length > 0 && (
         <dl className="z-10 w-full grid grid-cols-1 @[9rem]:grid-cols-2 gap-1.5">
           {stats.filter((row) => Array.isArray(row) && row.length >= 2).map(([label, value]) => (

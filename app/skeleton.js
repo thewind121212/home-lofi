@@ -19,11 +19,26 @@ export function Bone({ w = '4ch', h, block = false, round = false, className = '
   return block ? bone : <span aria-hidden="true">{bone}</span>
 }
 
+const shapeNow = () => {
+  try {
+    return cleanShape(JSON.parse(localStorage.getItem(SHAPE_KEY)))
+  } catch {
+    return cleanShape(null)
+  }
+}
+
 // merge into the remembered shape (only what changed is written)
 export function rememberShape(patch) {
   try {
-    const cur = cleanShape(JSON.parse(localStorage.getItem(SHAPE_KEY)))
+    const cur = shapeNow()
     const next = cleanShape({ ...cur, ...patch })
     if (JSON.stringify(next) !== JSON.stringify(cur)) localStorage.setItem(SHAPE_KEY, JSON.stringify(next))
   } catch {}
+}
+
+// a widget's stat chip count (each card remembers its own as its answer lands; the skeleton keeps that many)
+export const rememberedChips = () => shapeNow().wChips ?? {}
+export function rememberChips(widget, count) {
+  const cur = rememberedChips()
+  if (cur[widget] !== count) rememberShape({ wChips: { ...cur, [widget]: count } })
 }
