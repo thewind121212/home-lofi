@@ -11,6 +11,8 @@
 //   short paused / idle) the element loops silence so a locked iPhone keeps the page running and the next song can
 //   start, and lets go if nothing comes; it comes back by itself when the station plays again (if this tab still
 //   listens). Volume and mute: the page's music volume (app/media.js useVolume, Music passes it in).
+//   The owner's page opened (reloaded) while the station plays: it listens by itself (lib/player.js autoListen), or,
+//   when the browser wants a tap before any sound, on the first click / key anywhere (not one on ▶ itself).
 // - PlayerPanel (the tab), PlayerSheet (a <dialog> like Settings: queue, recent, and for the owner: Add — Search or
 //   link · Import playlist —, playlists, the Tavarian link) and PlayerMini (ambient bar and lock screen). Guests listen and watch; the owner's
 //   buttons post to /api/private/settings/tavarian, lock while it's in flight and spin until a state shows the change.
@@ -21,7 +23,7 @@
 // - The lists (the sheet's Now + Up next, Recent, the card's Up next) glide when they change: useFlip() (app/flip.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  allPicked, audioUrl, streamPlan, autoplayPicks, autoplayText, mainAction, classifyLink, clockOffset, confirms, fullTitle, gapAt, gapIndex, importSummary, insertAt, mmss, moveId, moveTo, newClientId, overflows, pickedIds, pickedText,
+  allPicked, audioUrl, autoListen, streamPlan, autoplayPicks, autoplayText, mainAction, classifyLink, clockOffset, confirms, fullTitle, gapAt, gapIndex, importSummary, insertAt, mmss, moveId, moveTo, newClientId, overflows, pickedIds, pickedText,
   placedText, placementIcon, placementLabel, plain, positionAt, reasonText, remapOrder, renewIn, restoreOrder, sameOrder, bulkRemovedLine, songErrorText, sourceLabel, statusInfo, cardList,
   songLink, thumbOf, ticketOk, toggleIn, transitionLine, undoPlan, videoUrl,
 } from '../lib/player'
@@ -266,7 +268,7 @@ export function usePlayerAudio(tv, { owner, onListen }) {
   const [note, setNote] = useState(null)
   const [fixedVolume, setFixedVolume] = useState(false)
   const audio = useRef(null)
-  const m = useRef({ want: false, id: null, ticket: null, pending: null, stream: null, haltAt: 0, tries: 0, renew: 0, retry: 0, retrying: false, ended: 0, hold: 0, linked: false, ramp: 0, level: 50, gain: 1, fixed: false }).current
+  const m = useRef({ want: false, id: null, ticket: null, pending: null, stream: null, haltAt: 0, tries: 0, renew: 0, retry: 0, retrying: false, ended: 0, hold: 0, linked: false, ramp: 0, level: 50, gain: 1, fixed: false, autoOff: null }).current
   const live = useRef({})
   live.current = { tv, owner, onListen }
   const fn = useRef({})
@@ -520,6 +522,7 @@ export function usePlayerAudio(tv, { owner, onListen }) {
     const onVis = () => document.visibilityState === 'visible' && fn.current.kick()
     document.addEventListener('visibilitychange', onVis)
     return () => {
+      m.autoOff?.()
       clearTimeout(m.retry)
       clearTimeout(m.renew)
       clearTimeout(m.ended)
@@ -540,6 +543,36 @@ export function usePlayerAudio(tv, { owner, onListen }) {
   useEffect(() => {
     if ((tv.revoked || tv.off) && m.want) setNote(tv.off ? 'The player is not set up' : 'The player was disconnected'), stop()
   }, [tv.revoked, tv.off])
+  // the owner's page opened while the station plays: listen here without a tap. Decided once, the first moment both
+  // are known (the owner, the station's state); a station that starts later doesn't count. A browser that refuses
+  // sound before the first tap or key on the page (a silent probe is refused): it starts on that first one, unless it
+  // is the player's own ▶ ([data-player-main]), which listens or acts by itself
+  const autoDone = useRef(false)
+  useEffect(() => {
+    if (autoDone.current || !owner || !tv.state) return
+    autoDone.current = true
+    if (!autoListen({ owner, state: tv.state }) || m.want) return
+    const go = () => !m.want && autoListen({ owner: live.current.owner, state: live.current.tv.state }) && listen()
+    const off = () => {
+      removeEventListener('click', onTap, true)
+      removeEventListener('keydown', onTap, true)
+      m.autoOff = null
+    }
+    function onTap(e) {
+      if (e.type === 'keydown' && navigator.userActivation && !navigator.userActivation.isActive) return // (Esc, a modifier)
+      off()
+      if (!e.target?.closest?.('[data-player-main]')) go()
+    }
+    const probe = new Audio(silentWav())
+    probe.play().then(
+      () => (probe.pause(), go()),
+      () => {
+        addEventListener('click', onTap, true)
+        addEventListener('keydown', onTap, true)
+        m.autoOff = off
+      },
+    )
+  }, [owner, tv.state])
   useEffect(() => {
     if (!note) return
     const t = setTimeout(() => setNote(null), 6000)
@@ -1539,6 +1572,7 @@ export function PlayerPanel({ p, owner, vol, openQueue = 0 }) {
         {/* [⏮] [● play / pause] [⏭] [mute + volume] [+] for the owner; a guest gets [● listen / stop] [mute + volume] */}
         {owner && <Round label="Previous song for everyone" icon="fa-backward-step" onClick={ops.previous} busy={ops.busy === 'previous'} disabled={!p.queue?.recent?.length || locked} />}
         <button
+          data-player-main
           onClick={() => p.press(ctl.act)}
           disabled={owner && locked}
           aria-pressed={p.listening}
@@ -2542,6 +2576,7 @@ export function PlayerMini({ p, owner, lock, box, eq, onQueue }) {
   return (
     <div className={box} role={lock ? 'group' : undefined} aria-label={lock ? 'Now playing' : undefined}>
       <button
+        data-player-main
         onClick={() => p.press(ctl.act)}
         disabled={owner && ctl.busy != null}
         aria-pressed={p.listening}
