@@ -113,6 +113,9 @@ services:
       PROWLARR_API_KEY: ${PROWLARR_API_KEY:-}
       MAIL_URL: ${MAIL_URL:-}
       MAIL_PASS: ${MAIL_PASS:-}
+      # traces -> Grafana (Alloy, ~/Projects/monitor, on the `coolify` network), see README "Monitoring"; `off` = none
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://alloy:4318}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-home-lofi}
     volumes:
       - type: bind
         source: ./private-services.json
@@ -126,3 +129,10 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # to reach alloy:4318. Coolify adds the app's own network by itself
+    networks:
+      - coolify
+
+networks:
+  coolify:
+    external: true
