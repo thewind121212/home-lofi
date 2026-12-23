@@ -884,7 +884,7 @@ the Authelia login on every network like Wake / Turn off. Guests don't see the r
 ## Deploy (Coolify)
 
 `docker-compose.coolify.yml` is the same app without the plain-Docker bits (no host port, no `.env`,
-no external network). In Coolify:
+no proxy network; it joins Coolify's `coolify` network only to send traces, see [Monitoring](#monitoring)). In Coolify:
 
 1. New Resource → your GitHub repo → **Build Pack: Docker Compose**, compose file `/docker-compose.coolify.yml`.
 2. Domain of service `home-lofi`: e.g. `http://home.example.com:3000` (Coolify's proxy → container port 3000).
@@ -894,6 +894,18 @@ no external network). In Coolify:
    (it starts as `[]`; Coolify keeps your edit on later deploys) → Redeploy.
 5. Reverse proxy in front of Coolify: same `/api/private` rule as in [Private section](#private-section-how-access-works),
    with `proxy_set_header Host $host;` so Coolify can route by domain.
+
+### Monitoring
+
+On Coolify the app reports to the Grafana stack in `~/Projects/monitor` (dashboard **Coolify apps**, `app = home-lofi`):
+
+- **Traces**: `instrumentation.js` registers `@vercel/otel` and sends every request (except the `/api/health` probe)
+  to `OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://alloy:4318`), then on to Tempo. Tempo turns them into the
+  requests / latency / error panels. URLs are sent without their query or login (`lib/otel.js`), so no key ends up
+  there. Set the endpoint to `off` to send nothing; without it (plain Docker, `next dev`) nothing is sent either.
+- **Logs**: stdout goes to Loki with no setup. Use `log.info/warn/error` from `lib/log.js` for JSON lines: `level`
+  becomes a label, and `trace_id` links the line to its trace. Server errors are logged this way by `onRequestError`.
+- **Container**: CPU, memory and network come from cAdvisor; each deploy shows as a marker on the graphs.
 
 ## Scenes
 
