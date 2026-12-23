@@ -7,6 +7,12 @@ set -u
 [ ${#AGENT_TOKEN} -ge 16 ] || { echo "AGENT_TOKEN must be at least 16 characters" >&2; exit 1; }
 mkdir -p /www && echo "/:home:$AGENT_TOKEN" > /etc/httpd.conf && httpd -p 9101 -h /www -c /etc/httpd.conf
 
+# Live disk I/O snapshot for Check Disk (Scrutiny): expose /proc/diskstats every 2 s at /diskstats
+(while :; do
+  cat /proc/diskstats > /www/.ds 2>/dev/null && mv /www/.ds /www/diskstats
+  sleep 2
+done) &
+
 # the CPU package counter, by name: on some laptops another top-level zone is "psys" (whole platform), which can read nonsense
 R=$(grep -lx package-0 /rapl/intel-rapl/intel-rapl:*/name 2>/dev/null | head -1); R=${R%/name}
 DRAM=$([ -n "$R" ] && grep -lx dram "$R"/intel-rapl:*/name 2>/dev/null | head -1); DRAM=${DRAM%/name}
